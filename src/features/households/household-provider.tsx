@@ -9,10 +9,12 @@ import {
   updateFeedIntervalMinutes,
 } from '@/features/careRecipients/api';
 import { useSession } from '@/features/auth/session-provider';
+import { clearReminders } from '@/features/notifications/clear-reminders';
 import { deviceTimeZone } from '@/features/reminders/time-zone';
 import {
   caregiverPhoto,
   careRecipientPhoto,
+  deleteUnusedPhotos,
   removePhoto,
   savePhoto,
 } from '@/features/profilePhotos/api';
@@ -27,6 +29,7 @@ import {
   Household,
   HouseholdCaregiver,
   HouseholdWithPeople,
+  leaveHouseholdRpc,
   setHouseholdTimeZone,
   setMyDisplayName,
 } from './api';
@@ -56,6 +59,11 @@ type HouseholdContextValue = {
   selectPerson: (careRecipientId: string) => void;
   /** Also selects them. */
   addPerson: (person: NewPerson) => Promise<MutationResult>;
+  /** isLastCaregiver: nothing changed, because nobody else is in it. */
+  leaveHousehold: (
+    householdId: string,
+    leaveNobodyBehind: boolean
+  ) => Promise<MutationResult & { isLastCaregiver: boolean }>;
   isLoading: boolean;
   /** True when the household couldn't be fetched (offline, server unreachable). */
   loadFailed: boolean;
@@ -241,15 +249,18 @@ export function HouseholdProvider({ children }: { children: React.ReactNode }) {
     if (!householdId || !userId) return;
     const subscription = AppState.addEventListener('change', (nextState) => {
       if (nextState !== 'active') return;
-      Promise.all([fetchHouseholds(userId), fetchHouseholdCaregivers(householdId)])
-        .then(([fetched, fetchedCaregivers]) => {
+      fetchHouseholds(userId)
+        .then((fetched) => {
           // Nobody at all is more likely a session that is still being renewed.
           if (fetched.some((other) => other.care_recipients.length > 0)) {
             setHouseholds((current) => keepUnchanged(current, fetched));
           }
-          setLoadedCaregivers({ householdId, list: fetchedCaregivers });
         })
         .catch((error) => console.warn('Failed to refresh household', error));
+      // Separately: it is refused after leaving this household on another device.
+      fetchHouseholdCaregivers(householdId)
+        .then((list) => setLoadedCaregivers({ householdId, list }))
+        .catch((error) => console.warn('Failed to refresh caregivers', error));
     });
     return () => subscription.remove();
   }, [householdId, userId]);
@@ -336,6 +347,20 @@ export function HouseholdProvider({ children }: { children: React.ReactNode }) {
         const result = await startPerson(target.id, name, dateOfBirth);
         if (!result.error) unfinishedHousehold.current = null;
         return result;
+      },
+      leaveHousehold: async (householdId, leaveNobodyBehind) => {
+        const { error } = await leaveHouseholdRpc(householdId, leaveNobodyBehind);
+        if (error) return { error, isLastCaregiver: error.message.includes('last caregiver') };
+        if (userId) deleteUnusedPhotos(caregiverPhoto(householdId, userId), null);
+        if (people.some((person) => person.household.id !== householdId)) {
+          setHouseholds((current) => current.filter((other) => other.id !== householdId));
+        } else {
+          clearReminders();
+          // From the start, as after signing in: an invitation may be waiting.
+          setLoadedUserId(undefined);
+          setLoadAttempt((attempt) => attempt + 1);
+        }
+        return { error: null, isLastCaregiver: false };
       },
       isLoading,
       loadFailed,

@@ -63,6 +63,21 @@ export async function acceptHouseholdInviteRpc(
   return { data: data ?? null, error };
 }
 
+/**
+ * Refused with the message "last caregiver" when nobody else is in it, unless
+ * leaveNobodyBehind is true.
+ */
+export async function leaveHouseholdRpc(
+  householdId: string,
+  leaveNobodyBehind: boolean
+): Promise<{ error: PostgrestError | null }> {
+  const { error } = await supabase.rpc('leave_household', {
+    target_household_id: householdId,
+    leave_nobody_behind: leaveNobodyBehind,
+  });
+  return { error };
+}
+
 export async function createHouseholdInvite(
   householdId: string,
   email: string

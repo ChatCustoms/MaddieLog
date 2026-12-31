@@ -384,6 +384,10 @@ export type Database = {
         Args: { target_invite_id: string };
         Returns: HouseholdMemberRow;
       };
+      leave_household: {
+        Args: { target_household_id: string; leave_nobody_behind?: boolean };
+        Returns: undefined;
+      };
       set_my_display_name: {
         Args: { target_household_id: string; new_name: string };
         Returns: undefined;

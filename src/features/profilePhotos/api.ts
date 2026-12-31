@@ -42,7 +42,7 @@ export function careRecipientPhoto(careRecipientId: string): PhotoOwner {
 // earlier interrupted save left behind goes too. The database refuses to delete
 // a photo that is in use, whatever is asked for here. Failing is harmless: the
 // files stay private and the next change tries again.
-async function deleteUnusedPhotos(
+export async function deleteUnusedPhotos(
   { bucket, folder }: PhotoOwner,
   currentPath: string | null
 ): Promise<void> {
