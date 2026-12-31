@@ -9,9 +9,8 @@ import { TextButton } from '@/components/text-button';
 import { TextField } from '@/components/text-field';
 import { ThemedText } from '@/components/themed-text';
 import { useSession } from '@/features/auth/session-provider';
+import { dateOfBirthError } from '@/features/careRecipients/date-of-birth';
 import { useHousehold } from '@/features/households/household-provider';
-
-const DATE_OF_BIRTH_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 // Browsers and phones stay signed in, so someone can arrive here with an account
 // they didn't mean to use. This says which one it is and gives a way out.
@@ -71,8 +70,9 @@ export default function OnboardingScreen() {
     setErrorMessage(null);
 
     const trimmedDob = dateOfBirth.trim();
-    if (trimmedDob.length > 0 && !DATE_OF_BIRTH_PATTERN.test(trimmedDob)) {
-      setErrorMessage('Please enter the date of birth as YYYY-MM-DD, or leave it blank.');
+    const problem = trimmedDob ? dateOfBirthError(trimmedDob, new Date()) : null;
+    if (problem) {
+      setErrorMessage(problem);
       return;
     }
 

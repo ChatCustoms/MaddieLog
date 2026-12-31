@@ -15,6 +15,8 @@ import { UnitSelector } from '@/components/unit-selector';
 import { WebAppNotice } from '@/components/web-app-notice';
 import { MAX_FEED_INTERVAL_MINUTES, MIN_FEED_INTERVAL_MINUTES } from '@/constants/feeding';
 import { useSession } from '@/features/auth/session-provider';
+import { formatDateOfBirth } from '@/features/careRecipients/date-of-birth';
+import { DateOfBirthForm } from '@/features/careRecipients/date-of-birth-form';
 import {
   createFeedPreset,
   deleteFeedPreset,
@@ -42,6 +44,7 @@ export default function SettingsScreen() {
     refreshCaregivers,
     inviteCaregiver,
     renameCareRecipient,
+    saveDateOfBirth,
     saveMyName,
     saveMyPhoto,
     removeMyPhoto,
@@ -169,7 +172,8 @@ export default function SettingsScreen() {
                     <ThemedText type="default">{household.name}</ThemedText>
                     {careRecipient?.date_of_birth ? (
                       <ThemedText type="small" themeColor="textSecondary">
-                        {careRecipient.name} was born {careRecipient.date_of_birth}
+                        {careRecipient.name} was born{' '}
+                        {formatDateOfBirth(careRecipient.date_of_birth)}
                       </ThemedText>
                     ) : null}
                     {/* undefined, rather than null, means the database isn't set up for
@@ -200,6 +204,12 @@ export default function SettingsScreen() {
                         maxLength={60}
                         isRequired
                         onSave={renameCareRecipient}
+                      />
+                    ) : null}
+                    {careRecipient ? (
+                      <DateOfBirthForm
+                        value={careRecipient.date_of_birth}
+                        onSave={saveDateOfBirth}
                       />
                     ) : null}
                   </CareCard>

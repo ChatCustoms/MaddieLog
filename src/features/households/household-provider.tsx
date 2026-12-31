@@ -6,6 +6,7 @@ import {
   createCareRecipient,
   fetchCareRecipient,
   renameCareRecipient,
+  setDateOfBirth,
   updateFeedIntervalMinutes,
 } from '@/features/careRecipients/api';
 import { useSession } from '@/features/auth/session-provider';
@@ -46,6 +47,8 @@ type HouseholdContextValue = {
   createCareRecipient: (name: string, dateOfBirth: string | null) => Promise<MutationResult>;
   updateFeedInterval: (minutes: number) => Promise<MutationResult>;
   renameCareRecipient: (name: string) => Promise<MutationResult>;
+  /** YYYY-MM-DD. Null removes it. */
+  saveDateOfBirth: (dateOfBirth: string | null) => Promise<MutationResult>;
   /** Which time zone web reminders read medication times in. */
   saveTimeZone: (timeZone: string) => Promise<MutationResult>;
   /** The signed-in caregiver's own name. Blank clears it. */
@@ -254,6 +257,12 @@ export function HouseholdProvider({ children }: { children: React.ReactNode }) {
       renameCareRecipient: async (name) => {
         if (!careRecipient) return { error: new Error('No care recipient to rename') };
         const { data, error } = await renameCareRecipient(careRecipient.id, name);
+        if (data) setCareRecipient(data);
+        return { error };
+      },
+      saveDateOfBirth: async (dateOfBirth) => {
+        if (!careRecipient) return { error: new Error('No care recipient to update') };
+        const { data, error } = await setDateOfBirth(careRecipient.id, dateOfBirth);
         if (data) setCareRecipient(data);
         return { error };
       },

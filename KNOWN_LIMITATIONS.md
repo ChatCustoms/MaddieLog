@@ -193,8 +193,8 @@ Synchronization" above.
   current caregiver list.
 - A name changed on one device reaches others when the app is reopened or
   brought back to the front, not instantly.
-- Any caregiver can rename the care recipient. Their date of birth still can't be
-  changed in the app.
+- Any caregiver can change the care recipient's name and date of birth. There is
+  no record of who changed them.
 
 ---
 

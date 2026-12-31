@@ -396,6 +396,10 @@ export type Database = {
         Args: { target_care_recipient_id: string; new_photo_path: string | null };
         Returns: CareRecipientRow;
       };
+      set_care_recipient_date_of_birth: {
+        Args: { target_care_recipient_id: string; new_date_of_birth: string | null };
+        Returns: CareRecipientRow;
+      };
       rename_care_recipient: {
         Args: { target_care_recipient_id: string; new_name: string };
         Returns: CareRecipientRow;
