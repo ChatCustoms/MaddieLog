@@ -9,17 +9,29 @@ export type HouseholdMember = Database['public']['Tables']['household_members'][
 export type HouseholdCaregiver =
   Database['public']['Functions']['list_household_caregivers']['Returns'][number];
 
+type HouseholdWithRecipients = Household & { care_recipients: { id: string }[] };
+
+// Someone can end up in more than one household, for example by stopping halfway
+// through setup and starting again. The app shows one, so it has to be the same
+// one every time: the oldest that is set up, or failing that the oldest.
 export async function fetchHouseholdForUser(userId: string): Promise<Household | null> {
   const { data, error } = await supabase
     .from('household_members')
-    .select('households(*)')
+    .select('households(*, care_recipients(id))')
     .eq('user_id', userId)
     .eq('status', 'active')
-    .limit(1)
-    .maybeSingle();
+    .order('created_at', { ascending: true });
 
   if (error) throw error;
-  return (data?.households as Household | undefined) ?? null;
+  const households = data
+    .map((membership) => membership.households as HouseholdWithRecipients | null)
+    .filter((household) => household !== null);
+  const chosen =
+    households.find((household) => household.care_recipients.length > 0) ?? households[0];
+  if (!chosen) return null;
+
+  const { care_recipients: _, ...household } = chosen;
+  return household;
 }
 
 export async function createHouseholdRpc(
