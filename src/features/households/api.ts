@@ -10,6 +10,9 @@ export type HouseholdMember = Database['public']['Tables']['household_members'][
 export type HouseholdCaregiver =
   Database['public']['Functions']['list_household_caregivers']['Returns'][number];
 
+/** To a household the caller isn't in, with only what they need to decide. */
+export type Invitation = Database['public']['Functions']['list_my_invites']['Returns'][number];
+
 export type HouseholdWithPeople = Household & { care_recipients: CareRecipient[] };
 
 /** Every household the user is in, oldest first, with the people cared for in each. */
@@ -46,12 +49,26 @@ export async function fetchPendingInviteForEmail(email: string): Promise<Househo
     .select('*')
     .eq('email', email.trim().toLowerCase())
     .is('accepted_at', null)
+    .gt('expires_at', new Date().toISOString())
     .order('created_at', { ascending: false })
     .limit(1)
     .maybeSingle();
 
   if (error) throw error;
   return data;
+}
+
+export async function fetchMyInvitations(): Promise<Invitation[]> {
+  const { data, error } = await supabase.rpc('list_my_invites');
+  if (error) throw error;
+  return data;
+}
+
+export async function declineHouseholdInviteRpc(
+  inviteId: string
+): Promise<{ error: PostgrestError | null }> {
+  const { error } = await supabase.rpc('decline_household_invite', { target_invite_id: inviteId });
+  return { error };
 }
 
 export async function acceptHouseholdInviteRpc(

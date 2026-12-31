@@ -384,6 +384,14 @@ export type Database = {
         Args: { target_invite_id: string };
         Returns: HouseholdMemberRow;
       };
+      list_my_invites: {
+        Args: Record<string, never>;
+        Returns: { id: string; household_name: string; invited_by: string }[];
+      };
+      decline_household_invite: {
+        Args: { target_invite_id: string };
+        Returns: undefined;
+      };
       leave_household: {
         Args: { target_household_id: string; leave_nobody_behind?: boolean };
         Returns: undefined;

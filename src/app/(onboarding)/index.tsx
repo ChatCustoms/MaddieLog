@@ -11,6 +11,7 @@ import { ThemedText } from '@/components/themed-text';
 import { useSession } from '@/features/auth/session-provider';
 import { dateOfBirthError } from '@/features/careRecipients/date-of-birth';
 import { useHousehold } from '@/features/households/household-provider';
+import { InvitationsCard } from '@/features/households/invitations-card';
 
 // Browsers and phones stay signed in, so someone can arrive here with an account
 // they didn't mean to use. This says which one it is and gives a way out.
@@ -96,6 +97,7 @@ export default function OnboardingScreen() {
           subtitle="Give your household a name. You can add other caregivers later."
         />
 
+        <InvitationsCard />
         <CareCard>
           <TextField label="Household name" value={householdName} onChangeText={setHouseholdName} />
           <TextField
@@ -130,6 +132,7 @@ export default function OnboardingScreen() {
         subtitle="Who will you be caring for?"
       />
 
+      <InvitationsCard />
       <CareCard>
         <TextField
           label="Name"

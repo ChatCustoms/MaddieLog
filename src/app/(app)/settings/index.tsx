@@ -24,6 +24,7 @@ import {
   fetchFeedPresets,
 } from '@/features/feeds/api';
 import { useHousehold } from '@/features/households/household-provider';
+import { InvitationsCard } from '@/features/households/invitations-card';
 import { LeaveHousehold } from '@/features/households/leave-household';
 import { PeopleCard } from '@/features/households/people-card';
 import { perPerson } from '@/features/households/per-person';
@@ -172,6 +173,7 @@ function SettingsScreen() {
             columns={columns === 1 ? 1 : 2}
             first={
               <>
+                <InvitationsCard />
                 <PeopleCard />
 
                 <AppearanceCard />
@@ -281,7 +283,8 @@ function SettingsScreen() {
                       ) : null}
                       {inviteSuccess ? (
                         <ThemedText type="small" themeColor="textSecondary">
-                          Invite sent.
+                          Invited. No email is sent, so let them know to sign in to MaddieLog with
+                          that address within 7 days.
                         </ThemedText>
                       ) : null}
                       <PrimaryButton

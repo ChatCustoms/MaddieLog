@@ -23,12 +23,15 @@ import {
   acceptHouseholdInviteRpc,
   createHouseholdInvite,
   createHouseholdRpc,
+  declineHouseholdInviteRpc,
   fetchHouseholdCaregivers,
   fetchHouseholds,
+  fetchMyInvitations,
   fetchPendingInviteForEmail,
   Household,
   HouseholdCaregiver,
   HouseholdWithPeople,
+  Invitation,
   leaveHouseholdRpc,
   setHouseholdTimeZone,
   setMyDisplayName,
@@ -59,6 +62,11 @@ type HouseholdContextValue = {
   selectPerson: (careRecipientId: string) => void;
   /** Also selects them. */
   addPerson: (person: NewPerson) => Promise<MutationResult>;
+  /** Waiting for an answer from the signed-in caregiver. */
+  invitations: Invitation[];
+  /** Joins, and selects the person cared for there. Errors can be shown as they are. */
+  acceptInvitation: (invitationId: string) => Promise<MutationResult>;
+  declineInvitation: (invitationId: string) => Promise<MutationResult>;
   /** isLastCaregiver: nothing changed, because nobody else is in it. */
   leaveHousehold: (
     householdId: string,
@@ -90,6 +98,7 @@ type HouseholdContextValue = {
 };
 
 const NO_CAREGIVERS: HouseholdCaregiver[] = [];
+const NO_INVITATIONS: Invitation[] = [];
 
 const HouseholdContext = createContext<HouseholdContextValue | undefined>(undefined);
 
@@ -106,6 +115,14 @@ function toCalmInviteMessage(error: { code?: string; message: string }): string 
   }
   console.warn('Unmapped invite error:', error.message);
   return 'Something went wrong sending that invite. Please try again.';
+}
+
+function toCalmJoinMessage(error: { message: string } | null): string {
+  if (error && /not found|expired|already accepted/.test(error.message)) {
+    return 'This invitation is no longer available. Please ask to be invited again.';
+  }
+  console.warn('Failed to accept an invitation', error?.message);
+  return "You haven't joined. Please check your connection and try again.";
 }
 
 function keepUnchanged(
@@ -242,6 +259,35 @@ export function HouseholdProvider({ children }: { children: React.ReactNode }) {
     };
   }, [householdId]);
 
+  // Kept with the account they were sent to, like the caregivers above.
+  const [loadedInvitations, setLoadedInvitations] = useState<{
+    userId: string;
+    list: Invitation[];
+  } | null>(null);
+  const invitations =
+    loadedInvitations && loadedInvitations.userId === userId
+      ? loadedInvitations.list
+      : NO_INVITATIONS;
+  // After the households, because someone with none joins the first by itself.
+  useEffect(() => {
+    if (!userId || isLoading) return;
+    let cancelled = false;
+    const load = () =>
+      fetchMyInvitations()
+        .then((list) => {
+          if (!cancelled) setLoadedInvitations({ userId, list });
+        })
+        .catch((error) => console.warn('Failed to load invitations', error));
+    load();
+    const subscription = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') load();
+    });
+    return () => {
+      cancelled = true;
+      subscription.remove();
+    };
+  }, [userId, isLoading]);
+
   // Names, people and the feed interval can be changed on another device. Kept
   // as the same object when nothing changed, because screens reload when it
   // changes.
@@ -302,6 +348,19 @@ export function HouseholdProvider({ children }: { children: React.ReactNode }) {
       if (userId) storePersonId(userId, id);
     };
 
+    const reloadEverything = () => {
+      setLoadedUserId(undefined);
+      setLoadAttempt((attempt) => attempt + 1);
+    };
+    const forgetInvitation = (id: string) =>
+      setLoadedInvitations(
+        (current) =>
+          current && {
+            ...current,
+            list: current.list.filter((invitation) => invitation.id !== id),
+          }
+      );
+
     const startHousehold = async (name: string) => {
       const { data, error } = await createHouseholdRpc(name);
       if (!data) return { data: null, error };
@@ -348,6 +407,37 @@ export function HouseholdProvider({ children }: { children: React.ReactNode }) {
         if (!result.error) unfinishedHousehold.current = null;
         return result;
       },
+      invitations,
+      acceptInvitation: async (invitationId) => {
+        if (!userId) return { error: new Error('Please sign in again.') };
+        const { data: membership, error } = await acceptHouseholdInviteRpc(invitationId);
+        if (!membership) return { error: new Error(toCalmJoinMessage(error)) };
+        try {
+          const fetched = await fetchHouseholds(userId);
+          const joined = fetched.find((other) => other.id === membership.household_id);
+          setHouseholds((current) => keepUnchanged(current, fetched));
+          if (joined?.care_recipients.length) selectPerson(joined.care_recipients[0].id);
+        } catch (fetchError) {
+          // They have joined, so this can't say otherwise.
+          console.warn('Failed to load the household after joining', fetchError);
+          reloadEverything();
+        }
+        forgetInvitation(invitationId);
+        return { error: null };
+      },
+      declineInvitation: async (invitationId) => {
+        const { error } = await declineHouseholdInviteRpc(invitationId);
+        if (error) {
+          console.warn('Failed to decline an invitation', error.message);
+          return {
+            error: new Error(
+              "The invitation wasn't declined. Please check your connection and try again."
+            ),
+          };
+        }
+        forgetInvitation(invitationId);
+        return { error: null };
+      },
       leaveHousehold: async (householdId, leaveNobodyBehind) => {
         const { error } = await leaveHouseholdRpc(householdId, leaveNobodyBehind);
         if (error) return { error, isLastCaregiver: error.message.includes('last caregiver') };
@@ -357,8 +447,7 @@ export function HouseholdProvider({ children }: { children: React.ReactNode }) {
         } else {
           clearReminders();
           // From the start, as after signing in: an invitation may be waiting.
-          setLoadedUserId(undefined);
-          setLoadAttempt((attempt) => attempt + 1);
+          reloadEverything();
         }
         return { error: null, isLastCaregiver: false };
       },
@@ -461,6 +550,7 @@ export function HouseholdProvider({ children }: { children: React.ReactNode }) {
     loadFailed,
     caregivers,
     isLoadingCaregivers,
+    invitations,
     userId,
   ]);
 

@@ -370,8 +370,9 @@ Synchronization" future path).
   what it last had until they are caring for someone in the app again. Another
   device that was open at the time catches up when the app is restarted.
 - There is no way yet to remove a person, or move them to another household.
-- An invitation is only picked up by an account that has no household yet, so
-  someone who already has one can't join a second by invitation.
+- Someone who already has a household is asked before joining another by
+  invitation. It appears on Today and in Settings when the app is opened or
+  brought back to the front.
 
 ---
 
@@ -380,16 +381,14 @@ Synchronization" future path).
 **What the limitation is:**
 The invitation flow is invite-by-email only (Milestone 5). The household
 owner enters an email; if that email has no account yet, the invite waits
-(expires after 7 days) until they sign up or sign in, at which point they're
-auto-joined to the household with a fixed `caregiver` role — no manual
-"Accept" step. There is no invitation link, QR code, in-app invite code, or
-role picker (every invite grants the same role).
+(expires after 7 days) until they sign up or sign in. No email is sent. Someone
+with no household is joined automatically; anyone else can join or decline
+(`0016_join_second_household.sql`). Either way they get a fixed `caregiver`
+role. There is no invitation link, QR code, in-app invite code, or role picker.
 
 **Why it is acceptable for MVP:**
-Every existing screen assumes one household per user, so allowing a role
-choice or multiple pending households per person would add real complexity
-for a need that hasn't come up yet. A household member can cancel a pending
-invite, but there is no "remove an existing caregiver" UI yet.
+A role choice would add real complexity for a need that hasn't come up yet.
+There is no screen yet to cancel an invitation or remove another caregiver.
 
 **Future path:**
 Add shareable invite links if the email-only flow causes friction in

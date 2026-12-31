@@ -37,6 +37,7 @@ import {
 } from '@/features/feeds/api';
 import { calculateNextFeed, getFeedStatus, isFeedRecordStale } from '@/features/feeds/logic';
 import { useHousehold } from '@/features/households/household-provider';
+import { InvitationsCard } from '@/features/households/invitations-card';
 import { perPerson } from '@/features/households/per-person';
 import { PersonSwitcher } from '@/features/households/person-switcher';
 import { useRecordedBy } from '@/features/households/use-caregiver-name';
@@ -472,6 +473,7 @@ function TodayScreen() {
           />
 
           <PersonSwitcher />
+          <InvitationsCard />
 
           {loadFailed ? <LoadError hasOlderData={!isLoading} onRetry={refetch} /> : null}
 
