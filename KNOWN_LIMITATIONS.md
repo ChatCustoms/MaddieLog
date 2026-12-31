@@ -364,11 +364,14 @@ Synchronization" future path).
   Home Screen widget shows only the person last selected in the app.
 - Someone can leave a household in Settings. Its records are kept, but once the
   last caregiver has left, nobody can open them in the app again.
-- What someone logged before leaving is credited to "another caregiver", and can
-  no longer be corrected, because only the person who logged it could.
+- What someone logged before leaving or being removed is credited to "another
+  caregiver", and can no longer be corrected, because only the person who logged
+  it could.
 - After leaving their only household, someone's Home Screen widget keeps showing
-  what it last had until they are caring for someone in the app again. Another
-  device that was open at the time catches up when the app is restarted.
+  what it last had until they are caring for someone in the app again.
+- Someone who is removed loses access at once, but what is already on their
+  screen stays until they reopen the app or bring it back to the front. The same
+  goes for reminders the iPhone and Android apps have already scheduled.
 - There is no way yet to remove a person, or move them to another household.
 - Someone who already has a household is asked before joining another by
   invitation. It appears on Today and in Settings when the app is opened or
@@ -388,12 +391,13 @@ role. There is no invitation link, QR code, in-app invite code, or role picker.
 
 **Why it is acceptable for MVP:**
 A role choice would add real complexity for a need that hasn't come up yet.
-There is no screen yet to cancel an invitation or remove another caregiver.
+Any caregiver can cancel an invitation in Settings. Only the household's owner
+can remove another caregiver, and ownership can't be handed over except by
+leaving.
 
 **Future path:**
 Add shareable invite links if the email-only flow causes friction in
-practice. Add a remove-caregiver flow and role differentiation
-(admin/viewer) if a real need for either emerges.
+practice. Add role differentiation (admin/viewer) if a real need emerges.
 
 ---
 

@@ -112,6 +112,42 @@ export async function createHouseholdInvite(
   return { error };
 }
 
+/** Invitations from this household that nobody has answered, expired ones too. */
+export async function fetchSentInvites(householdId: string): Promise<HouseholdInvite[]> {
+  const { data, error } = await supabase
+    .from('household_invites')
+    .select('*')
+    .eq('household_id', householdId)
+    .is('accepted_at', null)
+    .order('created_at', { ascending: true });
+  if (error) throw error;
+  return data;
+}
+
+/** Does nothing, without an error, if it was accepted in the meantime. */
+export async function cancelHouseholdInvite(
+  inviteId: string
+): Promise<{ error: PostgrestError | null }> {
+  const { error } = await supabase
+    .from('household_invites')
+    .delete()
+    .eq('id', inviteId)
+    .is('accepted_at', null);
+  return { error };
+}
+
+/** Refused unless the caller owns the household. */
+export async function removeCaregiverRpc(
+  householdId: string,
+  userId: string
+): Promise<{ error: PostgrestError | null }> {
+  const { error } = await supabase.rpc('remove_caregiver', {
+    target_household_id: householdId,
+    target_user_id: userId,
+  });
+  return { error };
+}
+
 export async function fetchHouseholdCaregivers(householdId: string): Promise<HouseholdCaregiver[]> {
   const { data, error } = await supabase.rpc('list_household_caregivers', {
     target_household_id: householdId,

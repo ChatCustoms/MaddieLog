@@ -392,6 +392,10 @@ export type Database = {
         Args: { target_invite_id: string };
         Returns: undefined;
       };
+      remove_caregiver: {
+        Args: { target_household_id: string; target_user_id: string };
+        Returns: undefined;
+      };
       leave_household: {
         Args: { target_household_id: string; leave_nobody_behind?: boolean };
         Returns: undefined;
