@@ -55,3 +55,18 @@ export async function renameCareRecipient(
 
   return { data: data ?? null, error };
 }
+
+/** Null removes it. */
+export async function setDateOfBirth(
+  careRecipientId: string,
+  dateOfBirth: string | null
+): Promise<{ data: CareRecipient | null; error: PostgrestError | null }> {
+  const { data, error } = await supabase
+    .rpc('set_care_recipient_date_of_birth', {
+      target_care_recipient_id: careRecipientId,
+      new_date_of_birth: dateOfBirth,
+    })
+    .single();
+
+  return { data: data ?? null, error };
+}
