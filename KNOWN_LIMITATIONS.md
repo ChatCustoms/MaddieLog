@@ -192,8 +192,8 @@ Synchronization" above.
   something since.
 - Caregivers add their own name in Settings (`household_members.display_name`,
   from `0009_names.sql`). Until they do, records are credited with the part of
-  their email before the @, or "another caregiver" when the person is not in the
-  current caregiver list.
+  their email before the @, or "another caregiver" when the person joined since
+  the list was loaded.
 - A name changed on one device reaches others when the app is reopened or
   brought back to the front, not instantly.
 - Any caregiver can change the care recipient's name and date of birth. There is
@@ -364,9 +364,9 @@ Synchronization" future path).
   Home Screen widget shows only the person last selected in the app.
 - Someone can leave a household in Settings. Its records are kept, but once the
   last caregiver has left, nobody can open them in the app again.
-- What someone logged before leaving or being removed is credited to "another
-  caregiver", and can no longer be corrected, because only the person who logged
-  it could.
+- What someone logged before leaving or being removed keeps their name
+  (`0018_former_caregivers.sql`), but can no longer be corrected, because only
+  the person who logged it could.
 - After leaving their only household, someone's Home Screen widget keeps showing
   what it last had until they are caring for someone in the app again.
 - Someone who is removed loses access at once, but what is already on their

@@ -25,10 +25,12 @@ import {
   createHouseholdInvite,
   createHouseholdRpc,
   declineHouseholdInviteRpc,
+  fetchFormerCaregivers,
   fetchHouseholdCaregivers,
   fetchHouseholds,
   fetchMyInvitations,
   fetchPendingInviteForEmail,
+  FormerCaregiver,
   Household,
   HouseholdCaregiver,
   HouseholdWithPeople,
@@ -38,6 +40,7 @@ import {
   setHouseholdTimeZone,
   setMyDisplayName,
 } from './api';
+import { caregiverName } from './caregiver-name';
 import { getStoredPersonId, storePersonId } from './selected-person-storage';
 
 // Second, explicit exception to features/'s "no JSX" convention — see
@@ -94,6 +97,8 @@ type HouseholdContextValue = {
   saveCareRecipientPhoto: (bytes: ArrayBuffer) => Promise<MutationResult>;
   removeCareRecipientPhoto: () => Promise<MutationResult>;
   caregivers: HouseholdCaregiver[];
+  /** People who left or were removed. Their names stay on what they logged. */
+  formerCaregivers: FormerCaregiver[];
   isLoadingCaregivers: boolean;
   refreshCaregivers: () => Promise<void>;
   inviteCaregiver: (email: string) => Promise<MutationResult>;
@@ -102,7 +107,34 @@ type HouseholdContextValue = {
 };
 
 const NO_CAREGIVERS: HouseholdCaregiver[] = [];
+const NO_FORMER_CAREGIVERS: FormerCaregiver[] = [];
 const NO_INVITATIONS: Invitation[] = [];
+
+type LoadedCaregivers = {
+  householdId: string;
+  list: HouseholdCaregiver[];
+  former: FormerCaregiver[];
+};
+
+/** Returns the update to make, so that a failure keeps the names already shown. */
+async function loadCaregivers(
+  householdId: string
+): Promise<(current: LoadedCaregivers | null) => LoadedCaregivers> {
+  const [list, former] = await Promise.all([
+    fetchHouseholdCaregivers(householdId),
+    // Only for names on older records, so never a reason to lose the rest.
+    fetchFormerCaregivers(householdId).catch((error) => {
+      console.warn('Failed to load former caregivers', error);
+      return null;
+    }),
+  ]);
+  return (current) => ({
+    householdId,
+    list,
+    former:
+      former ?? (current?.householdId === householdId ? current.former : NO_FORMER_CAREGIVERS),
+  });
+}
 
 const HouseholdContext = createContext<HouseholdContextValue | undefined>(undefined);
 
@@ -246,20 +278,17 @@ export function HouseholdProvider({ children }: { children: React.ReactNode }) {
   const householdId = household?.id ?? null;
   // Kept with the household they belong to, so that after signing out, or in
   // as someone else, one household's people can never show in another.
-  const [loadedCaregivers, setLoadedCaregivers] = useState<{
-    householdId: string;
-    list: HouseholdCaregiver[];
-  } | null>(null);
-  const caregivers =
-    loadedCaregivers && loadedCaregivers.householdId === householdId
-      ? loadedCaregivers.list
-      : NO_CAREGIVERS;
+  const [loadedCaregivers, setLoadedCaregivers] = useState<LoadedCaregivers | null>(null);
+  const isLoadedForHousehold = loadedCaregivers?.householdId === householdId;
+  const caregivers = (isLoadedForHousehold && loadedCaregivers?.list) || NO_CAREGIVERS;
+  const formerCaregivers =
+    (isLoadedForHousehold && loadedCaregivers?.former) || NO_FORMER_CAREGIVERS;
   useEffect(() => {
     if (!householdId) return;
     let cancelled = false;
-    fetchHouseholdCaregivers(householdId)
-      .then((fetched) => {
-        if (!cancelled) setLoadedCaregivers({ householdId, list: fetched });
+    loadCaregivers(householdId)
+      .then((update) => {
+        if (!cancelled) setLoadedCaregivers(update);
       })
       .catch((error) => console.warn('Failed to load caregivers', error));
     return () => {
@@ -322,8 +351,8 @@ export function HouseholdProvider({ children }: { children: React.ReactNode }) {
         })
         .catch((error) => console.warn('Failed to refresh household', error));
       // Separately: it is refused after leaving this household on another device.
-      fetchHouseholdCaregivers(householdId)
-        .then((list) => setLoadedCaregivers({ householdId, list }))
+      loadCaregivers(householdId)
+        .then(setLoadedCaregivers)
         .catch((error) => console.warn('Failed to refresh caregivers', error));
     });
     return () => subscription.remove();
@@ -545,13 +574,13 @@ export function HouseholdProvider({ children }: { children: React.ReactNode }) {
         return { error: null };
       },
       caregivers,
+      formerCaregivers,
       isLoadingCaregivers,
       refreshCaregivers: async () => {
         if (!household) return;
         setIsLoadingCaregivers(true);
         try {
-          const fetched = await fetchHouseholdCaregivers(household.id);
-          setLoadedCaregivers({ householdId: household.id, list: fetched });
+          setLoadedCaregivers(await loadCaregivers(household.id));
         } catch (error) {
           console.warn('Failed to load caregivers', error);
         }
@@ -561,11 +590,16 @@ export function HouseholdProvider({ children }: { children: React.ReactNode }) {
         if (!household) return { error: new Error('No household to remove a caregiver from') };
         const { error } = await removeCaregiverRpc(household.id, caregiverId);
         if (error) return { error };
-        setLoadedCaregivers((current) =>
-          current && current.householdId === household.id
-            ? { ...current, list: current.list.filter((other) => other.user_id !== caregiverId) }
-            : current
-        );
+        setLoadedCaregivers((current) => {
+          if (current?.householdId !== household.id) return current;
+          const removed = current.list.find((other) => other.user_id === caregiverId);
+          if (!removed) return current;
+          return {
+            ...current,
+            list: current.list.filter((other) => other !== removed),
+            former: [...current.former, { user_id: caregiverId, name: caregiverName(removed) }],
+          };
+        });
         return { error: null };
       },
       inviteCaregiver: async (email) => {
@@ -582,6 +616,7 @@ export function HouseholdProvider({ children }: { children: React.ReactNode }) {
     isLoading,
     loadFailed,
     caregivers,
+    formerCaregivers,
     isLoadingCaregivers,
     invitations,
     userId,

@@ -64,7 +64,7 @@ export function LeaveHousehold() {
       <ThemedText type="small" accessibilityLiveRegion="polite">
         {isLast
           ? `You're the only caregiver here. If you leave, nobody will be able to open ${names}'s records in the app again, including you.`
-          : `You'll stop seeing ${names}'s records and getting reminders about them. The other caregivers keep everything, including what you logged.`}
+          : `You'll stop seeing ${names}'s records and getting reminders about them. The other caregivers keep everything, including what you logged, with your name on it.`}
       </ThemedText>
       <ThemedText type="small" themeColor="textSecondary">
         {isLast
