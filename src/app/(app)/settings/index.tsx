@@ -24,6 +24,7 @@ import {
   fetchFeedPresets,
 } from '@/features/feeds/api';
 import { useHousehold } from '@/features/households/household-provider';
+import { LeaveHousehold } from '@/features/households/leave-household';
 import { PeopleCard } from '@/features/households/people-card';
 import { perPerson } from '@/features/households/per-person';
 import { NameForm } from '@/features/households/name-form';
@@ -220,6 +221,7 @@ function SettingsScreen() {
                         onSave={saveDateOfBirth}
                       />
                     ) : null}
+                    <LeaveHousehold />
                   </CareCard>
                 ) : null}
 

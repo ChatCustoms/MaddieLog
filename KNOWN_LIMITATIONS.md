@@ -362,8 +362,14 @@ Synchronization" future path).
 - The device remembers who was selected. It isn't shared between devices.
 - Reminders cover everyone, whoever is selected, and say who they are for. The
   Home Screen widget shows only the person last selected in the app.
-- There is no way yet to leave a household, or to remove a person or move them to
-  another one.
+- Someone can leave a household in Settings. Its records are kept, but once the
+  last caregiver has left, nobody can open them in the app again.
+- What someone logged before leaving is credited to "another caregiver", and can
+  no longer be corrected, because only the person who logged it could.
+- After leaving their only household, someone's Home Screen widget keeps showing
+  what it last had until they are caring for someone in the app again. Another
+  device that was open at the time catches up when the app is restarted.
+- There is no way yet to remove a person, or move them to another household.
 - An invitation is only picked up by an account that has no household yet, so
   someone who already has one can't join a second by invitation.
 
