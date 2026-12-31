@@ -174,6 +174,12 @@ To set it up, once per Supabase project:
    `send-reminders`, replace the code with
    `supabase/functions/send-reminders/index.ts`, and deploy. Then turn off the
    function's JWT verification in its settings. It checks its own secret instead.
+
+   **Check that the function's address ends in `/send-reminders`.** Supabase
+   suggests a made-up name, and renaming the function later changes its title but
+   not its address. If the address ends in anything else, either create the
+   function again with the right name, or change `send-reminders` in the `url`
+   line of part 3 to match before running it.
 5. **SQL Editor**: run part 3, which starts the schedule.
 6. Add part 1 to the host's environment and to `.env.local`, then deploy the site
    again, because it is read when the site is built.
@@ -181,8 +187,16 @@ To set it up, once per Supabase project:
 
 If a test doesn't arrive, look at the function's logs in Supabase first. A 401
 means the secrets in steps 3 and 5 differ, or JWT verification is still on. No
-calls at all means the schedule isn't running (`select * from
-cron.job_run_details order by start_time desc limit 5`).
+calls at all means the schedule is calling the wrong address or isn't running:
+
+- `select status_code, content from net._http_response order by created desc
+  limit 5;` shows what the schedule got back. A 404 means the function's address
+  doesn't match the one in part 3.
+- `select * from cron.job_run_details order by start_time desc limit 5;` shows
+  whether the schedule is running.
+
+Merging to `main` doesn't update the function. After changing its code, paste the
+new version into the dashboard and deploy it there.
 
 To pause reminders for everyone: `select cron.unschedule('send-reminders');`.
 
