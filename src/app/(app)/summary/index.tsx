@@ -21,6 +21,7 @@ import { fetchDiapersSince } from '@/features/diapers/api';
 import { DIAPER_TYPE_LABEL } from '@/features/diapers/logic';
 import { fetchFeedsSince } from '@/features/feeds/api';
 import { useHousehold } from '@/features/households/household-provider';
+import { perPerson } from '@/features/households/per-person';
 import { fetchAllMedications, fetchMedicationEventsSince } from '@/features/medications/api';
 import {
   buildSummaryShareText,
@@ -80,7 +81,7 @@ function MedicationCounts({ summary }: { summary: MedicationSummary }) {
   );
 }
 
-export default function SummaryScreen() {
+function SummaryScreen() {
   const { columns, page } = useLayout();
   const theme = useTheme();
   const { controlRadius } = useAppearanceStyle();
@@ -352,6 +353,8 @@ export default function SummaryScreen() {
     </ThemedView>
   );
 }
+
+export default perPerson(SummaryScreen);
 
 const styles = StyleSheet.create({
   container: {

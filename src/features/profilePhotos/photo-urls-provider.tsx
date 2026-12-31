@@ -29,12 +29,14 @@ const NO_URLS = new Map<string, string>();
 // Photos are private, so showing one needs a link that expires. This keeps one
 // set of links for the household and replaces them before they run out.
 export function PhotoUrlsProvider({ children }: { children: React.ReactNode }) {
-  const { careRecipient, caregivers } = useHousehold();
+  const { people, caregivers } = useHousehold();
   const photoKeys = caregivers.flatMap(({ photo_path: path }) =>
     path ? photoKey('profile-photos', path) : []
   );
-  if (careRecipient?.photo_path) {
-    photoKeys.push(photoKey('care-recipient-photos', careRecipient.photo_path));
+  for (const { careRecipient } of people) {
+    if (careRecipient.photo_path) {
+      photoKeys.push(photoKey('care-recipient-photos', careRecipient.photo_path));
+    }
   }
   const joinedKeys = photoKeys.sort().join('\n');
 

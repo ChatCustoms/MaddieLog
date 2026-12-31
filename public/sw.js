@@ -56,22 +56,23 @@ self.addEventListener('fetch', (event) => {
 
 // What the send-reminders function sends. Always shows something, because
 // browsers withdraw permission from sites that receive a push and stay silent.
-function describeReminder({ kind, dueAt, count = 1, names = [] }) {
+function describeReminder({ kind, dueAt, count = 1, names = [], person }) {
+  const forWhom = person ? ` for ${person}` : '';
   const time = dueAt
     ? new Date(dueAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
     : null;
   const listed = names.join(', ');
   switch (kind) {
     case 'feed':
-      return { title: 'Feed due', body: `Due at ${time}.` };
+      return { title: `Feed due${forWhom}`, body: `Due at ${time}.` };
     case 'medication':
       return {
-        title: count > 1 ? `${count} medications due` : 'Medication due',
+        title: `${count > 1 ? `${count} medications` : 'Medication'} due${forWhom}`,
         body: listed ? `${listed}. Due at ${time}.` : `Due at ${time}.`,
       };
     case 'appointment':
       return {
-        title: 'Upcoming appointment',
+        title: `Upcoming appointment${forWhom}`,
         body: listed ? `${listed} at ${time}.` : `Starts at ${time}.`,
         path: '/appointments',
       };

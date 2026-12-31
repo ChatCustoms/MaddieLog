@@ -21,7 +21,7 @@ export type AppointmentReminder = {
   scheduledFor: Date;
 };
 
-type ReconcileNotificationsInput = {
+export type PersonReminders = {
   careRecipientName: string;
   nextFeedAt: Date | null;
   upcomingDoses: MedicationDoseNotification[];
@@ -56,12 +56,9 @@ async function ensureAndroidChannels() {
   });
 }
 
-async function doReconcile({
-  careRecipientName,
-  nextFeedAt,
-  upcomingDoses,
-  upcomingAppointments,
-}: ReconcileNotificationsInput) {
+// Takes everyone at once, because it replaces all scheduled reminders: leaving
+// someone out would silently cancel theirs.
+async function doReconcile(everyone: PersonReminders[]) {
   await ensureAndroidChannels();
 
   const { status } = await Notifications.getPermissionsAsync();
@@ -83,6 +80,13 @@ async function doReconcile({
 
   if (!granted) return;
 
+  for (const person of everyone) await scheduleFor(person, everyone.length > 1);
+}
+
+async function scheduleFor(
+  { careRecipientName, nextFeedAt, upcomingDoses, upcomingAppointments }: PersonReminders,
+  isOneOfSeveral: boolean
+) {
   const now = Date.now();
 
   if (nextFeedAt && nextFeedAt.getTime() > now) {
@@ -105,7 +109,9 @@ async function doReconcile({
     await Notifications.scheduleNotificationAsync({
       content: {
         title: 'Medication due',
-        body: `Time for ${dose.medicationName}.`,
+        body: isOneOfSeveral
+          ? `Time for ${careRecipientName}'s ${dose.medicationName}.`
+          : `Time for ${dose.medicationName}.`,
         sound: true,
       },
       trigger: {
@@ -152,9 +158,9 @@ async function doReconcile({
 // the same due time.
 let queue: Promise<void> = Promise.resolve();
 
-export function reconcileNotifications(input: ReconcileNotificationsInput): Promise<void> {
+export function reconcileNotifications(everyone: PersonReminders[]): Promise<void> {
   queue = queue
-    .then(() => doReconcile(input))
+    .then(() => doReconcile(everyone))
     .catch((error) => console.warn('Failed to reconcile notifications', error));
   return queue;
 }

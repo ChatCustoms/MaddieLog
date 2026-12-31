@@ -30,9 +30,14 @@ function startOfToday(): Date {
 export function useSyncWidgetStorage() {
   const { careRecipient } = useHousehold();
   const { theme } = useThemeContext();
-  const [latestFeed, setLatestFeed] = useState<Feed | null>(null);
-  const [medications, setMedications] = useState<Medication[]>([]);
-  const [medicationEvents, setMedicationEvents] = useState<MedicationEvent[]>([]);
+  // Kept with whose they are, so that switching person never puts one person's
+  // records under another's name on the Home Screen.
+  const [loaded, setLoaded] = useState<{
+    personId: string;
+    feed: Feed | null;
+    medications: Medication[];
+    events: MedicationEvent[];
+  } | null>(null);
 
   const refetch = useCallback(async () => {
     if (!careRecipient) return;
@@ -45,9 +50,7 @@ export function useSyncWidgetStorage() {
       startOfToday()
     );
 
-    setLatestFeed(feed);
-    setMedications(activeMedications);
-    setMedicationEvents(events);
+    setLoaded({ personId: careRecipient.id, feed, medications: activeMedications, events });
   }, [careRecipient]);
 
   // useFocusEffect, not a plain useEffect — satisfies the
@@ -107,28 +110,23 @@ export function useSyncWidgetStorage() {
     };
   }, [careRecipient?.id, refetch]);
 
-  const scheduledMedications = useMemo(() => medications.filter((m) => !m.is_prn), [medications]);
-
   // A derived signature, not the payload object itself — a freshly-built
   // payload has a new identity every render, which would write to native
   // widget storage (and burn part of the OS's widget-reload budget) on
   // every render for no reason.
   const payloadSignature = useMemo(() => {
-    if (!careRecipient) return '';
+    if (!careRecipient || loaded?.personId !== careRecipient.id) return '';
+    const { feed, medications, events } = loaded;
     const payload = buildWidgetPayload(
       careRecipient.name,
-      calculateNextFeed(
-        latestFeed ? new Date(latestFeed.fed_at) : null,
-        careRecipient.feed_interval_minutes
-      ),
-      scheduledMedications,
-      medicationEvents,
+      calculateNextFeed(feed ? new Date(feed.fed_at) : null, careRecipient.feed_interval_minutes),
+      medications.filter((medication) => !medication.is_prn),
+      events,
       new Date(),
       theme
     );
     return JSON.stringify(payload);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [careRecipient, latestFeed?.fed_at, scheduledMedications, medicationEvents, theme]);
+  }, [careRecipient, loaded, theme]);
 
   useEffect(() => {
     if (!careRecipient || !payloadSignature) return;

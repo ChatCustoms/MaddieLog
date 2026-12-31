@@ -24,6 +24,8 @@ import {
   fetchFeedPresets,
 } from '@/features/feeds/api';
 import { useHousehold } from '@/features/households/household-provider';
+import { PeopleCard } from '@/features/households/people-card';
+import { perPerson } from '@/features/households/per-person';
 import { NameForm } from '@/features/households/name-form';
 import { caregiverName } from '@/features/households/use-caregiver-name';
 import { PHOTO_FORM_AVATAR_SIZE, PhotoForm } from '@/features/profilePhotos/photo-form';
@@ -33,10 +35,11 @@ import { AppearanceCard } from '@/features/theme/appearance-card';
 import { useLayout } from '@/hooks/use-layout';
 import { FeedUnit } from '@/types';
 
-export default function SettingsScreen() {
+function SettingsScreen() {
   const { columns, page } = useLayout();
   const { session, signOut } = useSession();
   const {
+    people,
     household,
     careRecipient,
     updateFeedInterval,
@@ -159,12 +162,17 @@ export default function SettingsScreen() {
     <ThemedView style={styles.container}>
       <SafeAreaView style={styles.safeArea}>
         <ScrollView contentContainerStyle={page}>
-          <ScreenHeader title="Settings" />
+          <ScreenHeader
+            title="Settings"
+            subtitle={people.length > 1 && careRecipient ? `For ${careRecipient.name}` : undefined}
+          />
 
           <CardColumns
             columns={columns === 1 ? 1 : 2}
             first={
               <>
+                <PeopleCard />
+
                 <AppearanceCard />
 
                 {household ? (
@@ -372,6 +380,8 @@ export default function SettingsScreen() {
     </ThemedView>
   );
 }
+
+export default perPerson(SettingsScreen);
 
 const styles = StyleSheet.create({
   container: {

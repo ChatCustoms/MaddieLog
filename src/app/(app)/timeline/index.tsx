@@ -21,6 +21,7 @@ import { fetchDiapersSince } from '@/features/diapers/api';
 import { DIAPER_TYPE_LABEL } from '@/features/diapers/logic';
 import { fetchFeedsSince } from '@/features/feeds/api';
 import { useHousehold } from '@/features/households/household-provider';
+import { perPerson } from '@/features/households/per-person';
 import { useRecordedBy } from '@/features/households/use-caregiver-name';
 import {
   fetchAllMedications,
@@ -201,7 +202,7 @@ function EntryRow({
   );
 }
 
-export default function TimelineScreen() {
+function TimelineScreen() {
   const { columns, navigation, page } = useLayout();
   const hasSidePanel = columns > 1 && navigation !== 'bar';
   const { careRecipient } = useHousehold();
@@ -374,6 +375,8 @@ export default function TimelineScreen() {
     </ThemedView>
   );
 }
+
+export default perPerson(TimelineScreen);
 
 const styles = StyleSheet.create({
   container: {

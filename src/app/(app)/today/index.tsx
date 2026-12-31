@@ -37,6 +37,8 @@ import {
 } from '@/features/feeds/api';
 import { calculateNextFeed, getFeedStatus, isFeedRecordStale } from '@/features/feeds/logic';
 import { useHousehold } from '@/features/households/household-provider';
+import { perPerson } from '@/features/households/per-person';
+import { PersonSwitcher } from '@/features/households/person-switcher';
 import { useRecordedBy } from '@/features/households/use-caregiver-name';
 import {
   fetchActiveMedications,
@@ -110,7 +112,7 @@ function getGreeting(now: Date): string {
   return 'Good evening';
 }
 
-export default function TodayScreen() {
+function TodayScreen() {
   const { columns, page } = useLayout();
   const theme = useTheme();
   const { controlRadius } = useAppearanceStyle();
@@ -468,6 +470,8 @@ export default function TodayScreen() {
             title={`Caring for ${careRecipient.name}`}
             right={<CareRecipientAvatar careRecipient={careRecipient} size={48} />}
           />
+
+          <PersonSwitcher />
 
           {loadFailed ? <LoadError hasOlderData={!isLoading} onRetry={refetch} /> : null}
 
@@ -890,6 +894,8 @@ export default function TodayScreen() {
     </ThemedView>
   );
 }
+
+export default perPerson(TodayScreen);
 
 const styles = StyleSheet.create({
   container: {

@@ -351,20 +351,21 @@ Synchronization" future path).
 
 ---
 
-## Single Care Recipient per Household (MVP)
+## Caring for More Than One Person
 
-**What the limitation is:**
-The data model supports multiple care recipients per household, but the MVP UI
-assumes one active care recipient per household. Switching between recipients is
-not implemented.
-
-**Why it is acceptable for MVP:**
-The immediate use case is one care recipient per family. The data model is
-correctly designed to support multiple in the future.
-
-**Future path:**
-Add a care recipient selector in the app header or settings when a second
-recipient is needed.
+- Someone can look after several people, in one household or several, and switch
+  between them on Today or in Settings. Every screen shows one person at a time.
+  Screens inside `(app)` must be wrapped in `perPerson`, so that nothing carries
+  over from one person to the next.
+- Everyone in a household can see every person in it. Keeping someone's records
+  separate means giving them their own household.
+- The device remembers who was selected. It isn't shared between devices.
+- Reminders cover everyone, whoever is selected, and say who they are for. The
+  Home Screen widget shows only the person last selected in the app.
+- There is no way yet to leave a household, or to remove a person or move them to
+  another one.
+- An invitation is only picked up by an account that has no household yet, so
+  someone who already has one can't join a second by invitation.
 
 ---
 
