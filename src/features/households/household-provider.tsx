@@ -25,6 +25,7 @@ import {
   fetchPendingInviteForEmail,
   Household,
   HouseholdCaregiver,
+  setHouseholdTimeZone,
   setMyDisplayName,
 } from './api';
 
@@ -45,6 +46,8 @@ type HouseholdContextValue = {
   createCareRecipient: (name: string, dateOfBirth: string | null) => Promise<MutationResult>;
   updateFeedInterval: (minutes: number) => Promise<MutationResult>;
   renameCareRecipient: (name: string) => Promise<MutationResult>;
+  /** Which time zone web reminders read medication times in. */
+  saveTimeZone: (timeZone: string) => Promise<MutationResult>;
   /** The signed-in caregiver's own name. Blank clears it. */
   saveMyName: (name: string) => Promise<MutationResult>;
   /** The signed-in caregiver's own photo, already made small. */
@@ -252,6 +255,12 @@ export function HouseholdProvider({ children }: { children: React.ReactNode }) {
         if (!careRecipient) return { error: new Error('No care recipient to rename') };
         const { data, error } = await renameCareRecipient(careRecipient.id, name);
         if (data) setCareRecipient(data);
+        return { error };
+      },
+      saveTimeZone: async (timeZone) => {
+        if (!household) return { error: new Error('No household to update') };
+        const { data, error } = await setHouseholdTimeZone(household.id, timeZone);
+        if (data) setHousehold(data);
         return { error };
       },
       saveMyName: async (name) => {

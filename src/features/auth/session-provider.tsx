@@ -1,6 +1,7 @@
 import { AuthError, Session } from '@supabase/supabase-js';
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 
+import { stopReminders } from '@/features/reminders/device-reminders';
 import { supabase } from '@/lib/supabase/client';
 
 import { getPasswordResetRedirectUrl, openedFromRecoveryLink } from './recovery-link';
@@ -62,6 +63,9 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         return { error, needsEmailConfirmation: !error && !!data.user && !data.session };
       },
       signOut: async () => {
+        // First, while still allowed to: a signed-out browser shouldn't go on
+        // showing a household's reminders.
+        await stopReminders().catch((error) => console.warn('Failed to stop reminders', error));
         await supabase.auth.signOut();
       },
       isPasswordRecovery,

@@ -23,6 +23,7 @@ const ICON_NAMES = {
   palette: { ios: 'paintpalette.fill', android: 'palette', web: 'palette' },
   group: { ios: 'person.2.fill', android: 'group', web: 'group' },
   share: { ios: 'square.and.arrow.up', android: 'share', web: 'share' },
+  reminder: { ios: 'bell.fill', android: 'notifications', web: 'notifications' },
   phone: { ios: 'iphone', android: 'smartphone', web: 'smartphone' },
   skip: { ios: 'xmark.circle.fill', android: 'cancel', web: 'cancel' },
 } as const satisfies Record<string, SymbolViewProps['name']>;

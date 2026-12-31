@@ -1,7 +1,8 @@
 // Deliberately tiny: when a page can't be reached, show a calm message instead
 // of the browser's own error page. It caches nothing — no app code (so a new
 // deploy is picked up on the next load) and no care data (so nothing private
-// or out of date is left on the device).
+// or out of date is left on the device). It also shows reminders, which arrive
+// here even when the app is closed.
 const OFFLINE_HTML = `<!DOCTYPE html>
 <html lang="en">
   <head>
@@ -50,5 +51,64 @@ self.addEventListener('fetch', (event) => {
           headers: { 'Content-Type': 'text/html; charset=utf-8' },
         })
     )
+  );
+});
+
+// What the send-reminders function sends. Always shows something, because
+// browsers withdraw permission from sites that receive a push and stay silent.
+function describeReminder({ kind, dueAt, count = 1, names = [] }) {
+  const time = dueAt
+    ? new Date(dueAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+    : null;
+  const listed = names.join(', ');
+  switch (kind) {
+    case 'feed':
+      return { title: 'Feed due', body: `Due at ${time}.` };
+    case 'medication':
+      return {
+        title: count > 1 ? `${count} medications due` : 'Medication due',
+        body: listed ? `${listed}. Due at ${time}.` : `Due at ${time}.`,
+      };
+    case 'appointment':
+      return {
+        title: 'Upcoming appointment',
+        body: listed ? `${listed} at ${time}.` : `Starts at ${time}.`,
+        path: '/appointments',
+      };
+    case 'test':
+      return { title: 'Test reminder', body: 'Reminders are working on this device.' };
+    default:
+      return { title: 'MaddieLog reminder', body: 'Open MaddieLog to see what is due.' };
+  }
+}
+
+self.addEventListener('push', (event) => {
+  let reminder = {};
+  try {
+    reminder = event.data?.json() ?? {};
+  } catch {
+    // Falls through to the general wording.
+  }
+  const { title, body, path = '/today' } = describeReminder(reminder);
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body,
+      icon: '/icons/icon-192.png',
+      // If the same reminder is ever delivered twice, the second replaces the first.
+      tag: reminder.tag,
+      data: { path },
+    })
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil(
+    (async () => {
+      const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      // Left on whatever screen it was showing, so nothing half-typed is lost.
+      if (windows.length > 0) return windows[0].focus();
+      return self.clients.openWindow(event.notification.data?.path ?? '/today');
+    })()
   );
 });

@@ -26,6 +26,7 @@ import { NameForm } from '@/features/households/name-form';
 import { caregiverName } from '@/features/households/use-caregiver-name';
 import { PHOTO_FORM_AVATAR_SIZE, PhotoForm } from '@/features/profilePhotos/photo-form';
 import { CaregiverAvatar, CareRecipientAvatar } from '@/features/profilePhotos/private-avatar';
+import { RemindersCard } from '@/features/reminders/reminders-card';
 import { AppearanceCard } from '@/features/theme/appearance-card';
 import { useLayout } from '@/hooks/use-layout';
 import { FeedUnit } from '@/types';
@@ -344,6 +345,7 @@ export default function SettingsScreen() {
                   </CareCard>
                 ) : null}
 
+                <RemindersCard />
                 <WebAppNotice />
 
                 <PrimaryButton

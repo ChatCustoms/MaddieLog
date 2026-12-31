@@ -17,6 +17,10 @@ services:
         sync: false
       - key: EXPO_PUBLIC_SUPABASE_ANON_KEY
         sync: false
+      # For reminders, see README.md. Also public. Render doesn't ask for it on a
+      # site that is already set up: add it under Environment.
+      - key: EXPO_PUBLIC_VAPID_PUBLIC_KEY
+        sync: false
     headers:
       # Stops other sites from showing the app inside their own page.
       - path: /*
