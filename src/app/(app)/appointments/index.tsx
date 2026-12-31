@@ -25,6 +25,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import { useHousehold } from '@/features/households/household-provider';
+import { perPerson } from '@/features/households/per-person';
 import { useLayout } from '@/hooks/use-layout';
 import { useAppearanceStyle, useTheme } from '@/hooks/use-theme';
 import { formatDayAndTime } from '@/lib/dates/format';
@@ -71,7 +72,7 @@ function DateTile({ date, isPast = false }: { date: Date; isPast?: boolean }) {
   );
 }
 
-export default function AppointmentsScreen() {
+function AppointmentsScreen() {
   const { columns, page } = useLayout();
   const { careRecipient } = useHousehold();
   const [appointments, setAppointments] = useState<Appointment[]>([]);
@@ -350,6 +351,8 @@ export default function AppointmentsScreen() {
     </ThemedView>
   );
 }
+
+export default perPerson(AppointmentsScreen);
 
 const styles = StyleSheet.create({
   container: {

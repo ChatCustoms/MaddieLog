@@ -22,11 +22,12 @@ import {
   updateMedication,
 } from '@/features/medications/api';
 import { useHousehold } from '@/features/households/household-provider';
+import { perPerson } from '@/features/households/per-person';
 import { useLayout } from '@/hooks/use-layout';
 
 const TIME_PATTERN = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
-export default function MedicationsScreen() {
+function MedicationsScreen() {
   const { columns, page } = useLayout();
   const { careRecipient } = useHousehold();
   const [medications, setMedications] = useState<Medication[]>([]);
@@ -160,7 +161,10 @@ export default function MedicationsScreen() {
         <ScrollView ref={scrollRef} contentContainerStyle={page}>
           <TextLink href="/settings" title="← Back to Settings" />
 
-          <ScreenHeader title="Medications" />
+          <ScreenHeader
+            title="Medications"
+            subtitle={careRecipient ? `For ${careRecipient.name}` : undefined}
+          />
 
           <CardColumns
             columns={columns === 1 ? 1 : 2}
@@ -282,6 +286,8 @@ export default function MedicationsScreen() {
     </ThemedView>
   );
 }
+
+export default perPerson(MedicationsScreen);
 
 const styles = StyleSheet.create({
   container: {

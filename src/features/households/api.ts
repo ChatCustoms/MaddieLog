@@ -1,5 +1,6 @@
 import { PostgrestError } from '@supabase/supabase-js';
 
+import { CareRecipient } from '@/features/careRecipients/api';
 import { supabase } from '@/lib/supabase/client';
 import { Database } from '@/lib/supabase/database.types';
 
@@ -9,29 +10,27 @@ export type HouseholdMember = Database['public']['Tables']['household_members'][
 export type HouseholdCaregiver =
   Database['public']['Functions']['list_household_caregivers']['Returns'][number];
 
-type HouseholdWithRecipients = Household & { care_recipients: { id: string }[] };
+export type HouseholdWithPeople = Household & { care_recipients: CareRecipient[] };
 
-// Someone can end up in more than one household, for example by stopping halfway
-// through setup and starting again. The app shows one, so it has to be the same
-// one every time: the oldest that is set up, or failing that the oldest.
-export async function fetchHouseholdForUser(userId: string): Promise<Household | null> {
+/** Every household the user is in, oldest first, with the people cared for in each. */
+export async function fetchHouseholds(userId: string): Promise<HouseholdWithPeople[]> {
   const { data, error } = await supabase
     .from('household_members')
-    .select('households(*, care_recipients(id))')
+    .select('households(*, care_recipients(*))')
     .eq('user_id', userId)
     .eq('status', 'active')
     .order('created_at', { ascending: true });
 
   if (error) throw error;
-  const households = data
-    .map((membership) => membership.households as HouseholdWithRecipients | null)
-    .filter((household) => household !== null);
-  const chosen =
-    households.find((household) => household.care_recipients.length > 0) ?? households[0];
-  if (!chosen) return null;
-
-  const { care_recipients: _, ...household } = chosen;
-  return household;
+  return data
+    .map((membership) => membership.households as HouseholdWithPeople | null)
+    .filter((household) => household !== null)
+    .map((household) => ({
+      ...household,
+      care_recipients: [...household.care_recipients].sort((a, b) =>
+        a.created_at.localeCompare(b.created_at)
+      ),
+    }));
 }
 
 export async function createHouseholdRpc(

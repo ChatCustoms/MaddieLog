@@ -34,7 +34,7 @@ const UNAVAILABLE: Partial<Record<RemindersStatus, string>> = {
 
 export function RemindersCard(): React.ReactNode {
   const { session } = useSession();
-  const { household, saveTimeZone } = useHousehold();
+  const { household, people, saveTimeZone } = useHousehold();
   const userId = session?.user?.id ?? null;
 
   const [state, setState] = useState<RemindersState | null>(null);
@@ -191,8 +191,10 @@ export function RemindersCard(): React.ReactNode {
                 onValueChange={handleShowDetails}
               />
               <ThemedText type="small" themeColor="textSecondary">
-                Names can be read on a locked screen. If the MaddieLog iPhone or Android app is also
-                on this phone, you&apos;ll get each reminder twice.
+                Names can be read on a locked screen.{' '}
+                {people.length > 1 ? 'Reminders always say which person they are for. ' : ''}If the
+                MaddieLog iPhone or Android app is also on this phone, you&apos;ll get each reminder
+                twice.
               </ThemedText>
 
               <ThemedText type="small" themeColor="textSecondary">

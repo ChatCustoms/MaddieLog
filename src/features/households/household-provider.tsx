@@ -1,15 +1,15 @@
-import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
 import {
   CareRecipient,
   createCareRecipient,
-  fetchCareRecipient,
   renameCareRecipient,
   setDateOfBirth,
   updateFeedIntervalMinutes,
 } from '@/features/careRecipients/api';
 import { useSession } from '@/features/auth/session-provider';
+import { deviceTimeZone } from '@/features/reminders/time-zone';
 import {
   caregiverPhoto,
   careRecipientPhoto,
@@ -22,13 +22,15 @@ import {
   createHouseholdInvite,
   createHouseholdRpc,
   fetchHouseholdCaregivers,
-  fetchHouseholdForUser,
+  fetchHouseholds,
   fetchPendingInviteForEmail,
   Household,
   HouseholdCaregiver,
+  HouseholdWithPeople,
   setHouseholdTimeZone,
   setMyDisplayName,
 } from './api';
+import { getStoredPersonId, storePersonId } from './selected-person-storage';
 
 // Second, explicit exception to features/'s "no JSX" convention — see
 // features/auth/session-provider.tsx for the first. Same shape: a Context
@@ -36,9 +38,24 @@ import {
 
 type MutationResult = { error: Error | null };
 
+/** Someone being cared for, with the household that shares their records. */
+export type Person = { careRecipient: CareRecipient; household: Household };
+
+type NewPerson = {
+  name: string;
+  dateOfBirth: string | null;
+  household: { id: string } | { newName: string };
+};
+
 type HouseholdContextValue = {
-  household: Household | null;
+  /** Everyone the signed-in caregiver looks after, across all their households. */
+  people: Person[];
+  /** The selected person, and their household. Every screen is about them. */
   careRecipient: CareRecipient | null;
+  household: Household | null;
+  selectPerson: (careRecipientId: string) => void;
+  /** Also selects them. */
+  addPerson: (person: NewPerson) => Promise<MutationResult>;
   isLoading: boolean;
   /** True when the household couldn't be fetched (offline, server unreachable). */
   loadFailed: boolean;
@@ -83,13 +100,43 @@ function toCalmInviteMessage(error: { code?: string; message: string }): string 
   return 'Something went wrong sending that invite. Please try again.';
 }
 
+function keepUnchanged(
+  current: HouseholdWithPeople[],
+  fetched: HouseholdWithPeople[]
+): HouseholdWithPeople[] {
+  if (JSON.stringify(current) === JSON.stringify(fetched)) return current;
+  const known = current.flatMap((household) => household.care_recipients);
+  return fetched.map((household) => ({
+    ...household,
+    care_recipients: household.care_recipients.map(
+      (person) => known.find((other) => JSON.stringify(other) === JSON.stringify(person)) ?? person
+    ),
+  }));
+}
+
 export function HouseholdProvider({ children }: { children: React.ReactNode }) {
   const { session } = useSession();
   const userId = session?.user?.id ?? null;
   const userEmail = session?.user?.email ?? null;
 
-  const [household, setHousehold] = useState<Household | null>(null);
-  const [careRecipient, setCareRecipient] = useState<CareRecipient | null>(null);
+  const [households, setHouseholds] = useState<HouseholdWithPeople[]>([]);
+  const [selectedPersonId, setSelectedPersonId] = useState<string | null>(null);
+  const people = useMemo<Person[]>(
+    () =>
+      households.flatMap((household) =>
+        household.care_recipients.map((careRecipient) => ({ careRecipient, household }))
+      ),
+    [households]
+  );
+  // The oldest, unless this device remembers someone. Households with nobody in
+  // them are skipped: setup may have been abandoned and started again.
+  const selected =
+    people.find((person) => person.careRecipient.id === selectedPersonId) ?? people[0];
+  const careRecipient = selected?.careRecipient ?? null;
+  const household = selected?.household ?? households[0] ?? null;
+  // Made by addPerson when adding the person themselves then failed, so that
+  // trying again doesn't make another.
+  const unfinishedHousehold = useRef<Household | null>(null);
   // Which user the state below was loaded for (undefined = nothing loaded yet).
   // isLoading is derived from it rather than stored, so there is no render
   // between "session arrived" and "household fetch started" that looks like a
@@ -107,8 +154,8 @@ export function HouseholdProvider({ children }: { children: React.ReactNode }) {
     (async () => {
       if (!userId) {
         if (!cancelled) {
-          setHousehold(null);
-          setCareRecipient(null);
+          setHouseholds([]);
+          setSelectedPersonId(null);
           setLoadFailed(false);
           setLoadedUserId(null);
         }
@@ -118,23 +165,25 @@ export function HouseholdProvider({ children }: { children: React.ReactNode }) {
       setLoadedUserId(undefined);
       setLoadFailed(false);
 
-      let fetchedHousehold = await fetchHouseholdForUser(userId);
+      const [initial, storedPersonId] = await Promise.all([
+        fetchHouseholds(userId),
+        getStoredPersonId(userId),
+      ]);
       if (cancelled) return;
+      let fetched = initial;
 
       // No existing membership — check for a pending invite before falling
       // through to onboarding's "create a new household" flow. A broken or
       // stale invite (expired, already accepted, a race) must never block
       // a new user's ability to create their own household, so this whole
       // block fails open on any error.
-      if (!fetchedHousehold && userEmail) {
+      if (fetched.length === 0 && userEmail) {
         try {
           const invite = await fetchPendingInviteForEmail(userEmail);
           if (invite) {
             const { data: membership, error } = await acceptHouseholdInviteRpc(invite.id);
             if (error) throw error;
-            if (membership) {
-              fetchedHousehold = await fetchHouseholdForUser(userId);
-            }
+            if (membership) fetched = await fetchHouseholds(userId);
           }
         } catch (error) {
           console.warn('Failed to auto-accept pending household invite', error);
@@ -142,16 +191,8 @@ export function HouseholdProvider({ children }: { children: React.ReactNode }) {
         if (cancelled) return;
       }
 
-      setHousehold(fetchedHousehold);
-
-      if (fetchedHousehold) {
-        const fetchedRecipient = await fetchCareRecipient(fetchedHousehold.id);
-        if (cancelled) return;
-        setCareRecipient(fetchedRecipient);
-      } else {
-        setCareRecipient(null);
-      }
-
+      setHouseholds(fetched);
+      setSelectedPersonId(storedPersonId);
       setLoadedUserId(userId);
     })().catch((error) => {
       // Must not fall through to onboarding: "couldn't load" is not "has no
@@ -193,83 +234,147 @@ export function HouseholdProvider({ children }: { children: React.ReactNode }) {
     };
   }, [householdId]);
 
-  // Names and the feed interval can be changed on another device. Kept as the
-  // same object when nothing changed, because screens reload when it changes.
+  // Names, people and the feed interval can be changed on another device. Kept
+  // as the same object when nothing changed, because screens reload when it
+  // changes.
   useEffect(() => {
-    if (!householdId) return;
+    if (!householdId || !userId) return;
     const subscription = AppState.addEventListener('change', (nextState) => {
       if (nextState !== 'active') return;
-      Promise.all([fetchCareRecipient(householdId), fetchHouseholdCaregivers(householdId)])
-        .then(([recipient, fetchedCaregivers]) => {
-          if (recipient) {
-            setCareRecipient((current) =>
-              JSON.stringify(current) === JSON.stringify(recipient) ? current : recipient
-            );
+      Promise.all([fetchHouseholds(userId), fetchHouseholdCaregivers(householdId)])
+        .then(([fetched, fetchedCaregivers]) => {
+          // Nobody at all is more likely a session that is still being renewed.
+          if (fetched.some((other) => other.care_recipients.length > 0)) {
+            setHouseholds((current) => keepUnchanged(current, fetched));
           }
           setLoadedCaregivers({ householdId, list: fetchedCaregivers });
         })
         .catch((error) => console.warn('Failed to refresh household', error));
     });
     return () => subscription.remove();
-  }, [householdId]);
+  }, [householdId, userId]);
 
   const value = useMemo<HouseholdContextValue>(() => {
     // Shows a saved change straight away, without loading the list again.
     const updateMe = (changes: Partial<HouseholdCaregiver>) =>
-      setLoadedCaregivers(
-        (current) =>
-          current && {
-            ...current,
-            list: current.list.map((caregiver) =>
-              caregiver.user_id === userId ? { ...caregiver, ...changes } : caregiver
-            ),
-          }
+      setLoadedCaregivers((current) =>
+        current && current.householdId === household?.id
+          ? {
+              ...current,
+              list: current.list.map((caregiver) =>
+                caregiver.user_id === userId ? { ...caregiver, ...changes } : caregiver
+              ),
+            }
+          : current
       );
 
+    // By id, not "the current one": someone may have switched while it saved.
+    const updatePerson = (id: string, changes: Partial<CareRecipient>) =>
+      setHouseholds((current) =>
+        current.map((other) =>
+          other.care_recipients.some((person) => person.id === id)
+            ? {
+                ...other,
+                care_recipients: other.care_recipients.map((person) =>
+                  person.id === id ? { ...person, ...changes } : person
+                ),
+              }
+            : other
+        )
+      );
+    const updateHousehold = (changed: Household) =>
+      setHouseholds((current) =>
+        current.map((other) => (other.id === changed.id ? { ...other, ...changed } : other))
+      );
+    const selectPerson = (id: string) => {
+      setSelectedPersonId(id);
+      if (userId) storePersonId(userId, id);
+    };
+
+    const startHousehold = async (name: string) => {
+      const { data, error } = await createHouseholdRpc(name);
+      if (!data) return { data: null, error };
+      // Without one, medication reminders for this household would never be
+      // sent. Settings offers to set it if this doesn't work.
+      const { data: withTimeZone, error: timeZoneError } = await setHouseholdTimeZone(
+        data.id,
+        deviceTimeZone()
+      );
+      if (timeZoneError) console.warn('Failed to save the time zone', timeZoneError);
+      const created = { ...(withTimeZone ?? data), care_recipients: [] };
+      setHouseholds((current) => [...current, created]);
+      return { data: created, error: null };
+    };
+    const startPerson = async (inHousehold: string, name: string, birthday: string | null) => {
+      const { data, error } = await createCareRecipient(inHousehold, name, birthday);
+      if (!data) return { error };
+      setHouseholds((current) =>
+        current.map((other) =>
+          other.id === inHousehold
+            ? { ...other, care_recipients: [...other.care_recipients, data] }
+            : other
+        )
+      );
+      selectPerson(data.id);
+      return { error: null };
+    };
+
     return {
+      people,
       household,
       careRecipient,
+      selectPerson,
+      addPerson: async ({ name, dateOfBirth, household: destination }) => {
+        if ('id' in destination) return startPerson(destination.id, name, dateOfBirth);
+        let target = unfinishedHousehold.current;
+        if (target?.name !== destination.newName) {
+          const { data, error } = await startHousehold(destination.newName);
+          if (!data) return { error };
+          target = data;
+          unfinishedHousehold.current = data;
+        }
+        const result = await startPerson(target.id, name, dateOfBirth);
+        if (!result.error) unfinishedHousehold.current = null;
+        return result;
+      },
       isLoading,
       loadFailed,
       retryLoad: () => setLoadAttempt((attempt) => attempt + 1),
       createHousehold: async (name, yourName) => {
-        const { data, error } = await createHouseholdRpc(name);
+        const { data, error } = await startHousehold(name);
         if (data && yourName) {
           // Not worth stopping setup for: it can be added in Settings.
           const { error: nameError } = await setMyDisplayName(data.id, yourName);
           if (nameError) console.warn('Failed to save caregiver name', nameError);
         }
-        if (data) setHousehold(data);
         return { error };
       },
       createCareRecipient: async (name, dateOfBirth) => {
         if (!household) return { error: new Error('No household to add a care recipient to') };
-        const { data, error } = await createCareRecipient(household.id, name, dateOfBirth);
-        if (data) setCareRecipient(data);
-        return { error };
+        return startPerson(household.id, name, dateOfBirth);
       },
       updateFeedInterval: async (minutes) => {
         if (!careRecipient) return { error: new Error('No care recipient to update') };
         const { data, error } = await updateFeedIntervalMinutes(careRecipient.id, minutes);
-        if (data) setCareRecipient(data);
+        if (data) updatePerson(data.id, data);
         return { error };
       },
       renameCareRecipient: async (name) => {
         if (!careRecipient) return { error: new Error('No care recipient to rename') };
         const { data, error } = await renameCareRecipient(careRecipient.id, name);
-        if (data) setCareRecipient(data);
+        if (data) updatePerson(data.id, data);
         return { error };
       },
       saveDateOfBirth: async (dateOfBirth) => {
         if (!careRecipient) return { error: new Error('No care recipient to update') };
         const { data, error } = await setDateOfBirth(careRecipient.id, dateOfBirth);
-        if (data) setCareRecipient(data);
+        if (data) updatePerson(data.id, data);
         return { error };
       },
       saveTimeZone: async (timeZone) => {
         if (!household) return { error: new Error('No household to update') };
         const { data, error } = await setHouseholdTimeZone(household.id, timeZone);
-        if (data) setHousehold(data);
+        if (data) updateHousehold(data);
         return { error };
       },
       saveMyName: async (name) => {
@@ -297,14 +402,14 @@ export function HouseholdProvider({ children }: { children: React.ReactNode }) {
         if (!careRecipient) return { error: new Error('No care recipient to save a photo for') };
         const { path, error } = await savePhoto(careRecipientPhoto(careRecipient.id), bytes);
         if (error) return { error };
-        setCareRecipient((current) => current && { ...current, photo_path: path });
+        updatePerson(careRecipient.id, { photo_path: path });
         return { error: null };
       },
       removeCareRecipientPhoto: async () => {
         if (!careRecipient) return { error: new Error('No care recipient to remove from') };
         const { error } = await removePhoto(careRecipientPhoto(careRecipient.id));
         if (error) return { error };
-        setCareRecipient((current) => current && { ...current, photo_path: null });
+        updatePerson(careRecipient.id, { photo_path: null });
         return { error: null };
       },
       caregivers,
@@ -323,7 +428,16 @@ export function HouseholdProvider({ children }: { children: React.ReactNode }) {
         return { error: null };
       },
     };
-  }, [household, careRecipient, isLoading, loadFailed, caregivers, isLoadingCaregivers, userId]);
+  }, [
+    people,
+    household,
+    careRecipient,
+    isLoading,
+    loadFailed,
+    caregivers,
+    isLoadingCaregivers,
+    userId,
+  ]);
 
   return <HouseholdContext.Provider value={value}>{children}</HouseholdContext.Provider>;
 }

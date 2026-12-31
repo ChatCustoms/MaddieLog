@@ -1,24 +1,19 @@
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
 import { fetchUpcomingAppointmentsForReminders } from '@/features/appointments/api';
-import { fetchLatestFeed, Feed } from '@/features/feeds/api';
+import { fetchLatestFeed } from '@/features/feeds/api';
 import { calculateNextFeed } from '@/features/feeds/logic';
 import { useHousehold } from '@/features/households/household-provider';
 import {
   fetchActiveMedications,
   fetchMedicationEventsSince,
-  Medication,
   MedicationEvent,
 } from '@/features/medications/api';
 import { computeTodaysDoseSlots } from '@/features/medications/logic';
 import { supabase } from '@/lib/supabase/client';
-import {
-  AppointmentReminder,
-  MedicationDoseNotification,
-  reconcileNotifications,
-} from '@/services/notifications/client';
+import { PersonReminders, reconcileNotifications } from '@/services/notifications/client';
 
 function startOfToday(): Date {
   const midnight = new Date();
@@ -34,36 +29,30 @@ function startOfToday(): Date {
 // silently wipe out reminders this hook already scheduled — see the plan
 // for Milestone 11 for the bug this fixes.
 export function useReconcileNotifications() {
-  const { careRecipient } = useHousehold();
-  const [latestFeed, setLatestFeed] = useState<Feed | null>(null);
-  const [medications, setMedications] = useState<Medication[]>([]);
-  const [medicationEvents, setMedicationEvents] = useState<MedicationEvent[]>([]);
-  const [appointments, setAppointments] = useState<AppointmentReminder[]>([]);
+  const { people } = useHousehold();
+  const [reminders, setReminders] = useState<PersonReminders[] | null>(null);
+  // Only the parts reminders depend on, so a new photo doesn't reload them.
+  const signature = JSON.stringify(
+    people.map(({ careRecipient }) => [
+      careRecipient.id,
+      careRecipient.name,
+      careRecipient.feed_interval_minutes,
+    ])
+  );
+  const latestRequest = useRef(0);
 
   const refetch = useCallback(async () => {
-    if (!careRecipient) return;
-    const now = new Date();
-    const [feed, activeMedications, upcomingAppointments] = await Promise.all([
-      fetchLatestFeed(careRecipient.id),
-      fetchActiveMedications(careRecipient.id),
-      fetchUpcomingAppointmentsForReminders(careRecipient.id, now),
-    ]);
-    const events = await fetchMedicationEventsSince(
-      activeMedications.map((medication) => medication.id),
-      startOfToday()
-    );
-
-    setLatestFeed(feed);
-    setMedications(activeMedications);
-    setMedicationEvents(events);
-    setAppointments(
-      upcomingAppointments.map((appointment) => ({
-        appointmentId: appointment.id,
-        title: appointment.title,
-        scheduledFor: new Date(appointment.scheduled_at),
-      }))
-    );
-  }, [careRecipient]);
+    const request = ++latestRequest.current;
+    try {
+      const loaded = await Promise.all(
+        (JSON.parse(signature) as [string, string, number][]).map(loadReminders)
+      );
+      if (request === latestRequest.current) setReminders(loaded);
+    } catch (error) {
+      // Keeps what is already scheduled.
+      console.warn('Failed to load reminders', error);
+    }
+  }, [signature]);
 
   // useFocusEffect, not a plain useEffect, purely to satisfy the
   // set-state-in-effect lint rule (calling a setState-triggering async
@@ -88,113 +77,61 @@ export function useReconcileNotifications() {
     return () => subscription.remove();
   }, [refetch]);
 
+  // Unfiltered: these cover everyone, and row-level security already limits
+  // what is delivered to the caller's own households.
   useEffect(() => {
-    if (!careRecipient?.id) return;
-
-    const channel = supabase
-      .channel(`reminder-reconcile-${careRecipient.id}`)
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'feeds',
-          filter: `care_recipient_id=eq.${careRecipient.id}`,
-        },
-        () => refetch()
-      )
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'medications',
-          filter: `care_recipient_id=eq.${careRecipient.id}`,
-        },
-        () => refetch()
-      )
-      .on(
-        // medication_events has no care_recipient_id column — RLS already
-        // scopes delivered rows to the caller's own household.
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'medication_events' },
-        () => refetch()
-      )
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'appointments',
-          filter: `care_recipient_id=eq.${careRecipient.id}`,
-        },
-        () => refetch()
-      )
-      .subscribe();
+    const channel = supabase.channel('reminder-reconcile');
+    for (const table of ['feeds', 'medications', 'medication_events', 'appointments']) {
+      channel.on('postgres_changes', { event: '*', schema: 'public', table }, () => refetch());
+    }
+    channel.subscribe();
 
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [careRecipient?.id, refetch]);
+  }, [refetch]);
 
-  const nextFeedAt = careRecipient
-    ? calculateNextFeed(
-        latestFeed ? new Date(latestFeed.fed_at) : null,
-        careRecipient.feed_interval_minutes
-      )
-    : null;
-
-  const scheduledMedications = useMemo(() => medications.filter((m) => !m.is_prn), [medications]);
-
-  const upcomingDoses: MedicationDoseNotification[] = useMemo(
-    () =>
-      scheduledMedications.flatMap((medication) =>
-        computeTodaysDoseSlots<MedicationEvent>(medication, medicationEvents, new Date())
-          .filter((slot) => slot.status === 'upcoming')
-          .map((slot) => ({
-            medicationId: medication.id,
-            medicationName: medication.name,
-            scheduledFor: slot.scheduledFor,
-          }))
-      ),
-    [scheduledMedications, medicationEvents]
-  );
-
-  // Derived signature strings, not the arrays themselves — reconcile only
-  // needs to re-run when the underlying data changes, not on every render
-  // (a freshly-mapped array has a new identity every time).
-  const upcomingDoseSignature = useMemo(
-    () =>
-      upcomingDoses
-        .map((dose) => `${dose.medicationId}:${dose.scheduledFor.getTime()}`)
-        .sort()
-        .join(','),
-    [upcomingDoses]
-  );
-  const upcomingAppointmentSignature = useMemo(
-    () =>
-      appointments
-        .map((appointment) => `${appointment.appointmentId}:${appointment.scheduledFor.getTime()}`)
-        .sort()
-        .join(','),
-    [appointments]
-  );
-
+  // A string, so that loading the same reminders again doesn't reschedule them.
+  const remindersKey = reminders && JSON.stringify(reminders);
   useEffect(() => {
-    if (!careRecipient) return;
-    reconcileNotifications({
-      careRecipientName: careRecipient.name,
-      nextFeedAt,
-      upcomingDoses,
-      upcomingAppointments: appointments,
-    });
+    if (reminders) reconcileNotifications(reminders);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    careRecipient?.id,
-    careRecipient?.name,
-    careRecipient?.feed_interval_minutes,
-    latestFeed?.fed_at,
-    upcomingDoseSignature,
-    upcomingAppointmentSignature,
+  }, [remindersKey]);
+}
+
+async function loadReminders([id, name, feedIntervalMinutes]: [
+  string,
+  string,
+  number,
+]): Promise<PersonReminders> {
+  const now = new Date();
+  const [feed, medications, appointments] = await Promise.all([
+    fetchLatestFeed(id),
+    fetchActiveMedications(id),
+    fetchUpcomingAppointmentsForReminders(id, now),
   ]);
+  const scheduled = medications.filter((medication) => !medication.is_prn);
+  const events = await fetchMedicationEventsSince(
+    scheduled.map((medication) => medication.id),
+    startOfToday()
+  );
+
+  return {
+    careRecipientName: name,
+    nextFeedAt: calculateNextFeed(feed ? new Date(feed.fed_at) : null, feedIntervalMinutes),
+    upcomingDoses: scheduled.flatMap((medication) =>
+      computeTodaysDoseSlots<MedicationEvent>(medication, events, now)
+        .filter((slot) => slot.status === 'upcoming')
+        .map((slot) => ({
+          medicationId: medication.id,
+          medicationName: medication.name,
+          scheduledFor: slot.scheduledFor,
+        }))
+    ),
+    upcomingAppointments: appointments.map((appointment) => ({
+      appointmentId: appointment.id,
+      title: appointment.title,
+      scheduledFor: new Date(appointment.scheduled_at),
+    })),
+  };
 }

@@ -15,6 +15,8 @@ type Reminder = {
   expires_at: string;
   reminder_keys: string[];
   item_names: string[];
+  /** Only for someone who looks after more than one person. */
+  person_name?: string | null;
 };
 
 const SEND_TIMEOUT_MS = 10_000;
@@ -72,6 +74,7 @@ async function send(reminder: Reminder): Promise<Outcome> {
         dueAt: reminder.due_at,
         count: reminder.reminder_keys.length,
         names: reminder.item_names,
+        person: reminder.person_name ?? undefined,
         tag: reminder.reminder_keys[0],
       }),
       {
