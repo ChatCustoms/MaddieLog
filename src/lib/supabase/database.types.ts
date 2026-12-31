@@ -11,6 +11,19 @@ type HouseholdRow = {
   name: string;
   owner_id: string;
   created_at: string;
+  /** Missing until 0012_web_reminders.sql has been applied. */
+  time_zone?: string | null;
+};
+
+type PushSubscriptionRow = {
+  id: string;
+  user_id: string;
+  endpoint: string;
+  p256dh: string;
+  auth_key: string;
+  show_details: boolean;
+  test_requested_at: string | null;
+  created_at: string;
 };
 
 type HouseholdMemberRow = {
@@ -31,6 +44,8 @@ type CareRecipientRow = {
   date_of_birth: string | null;
   feed_interval_minutes: number;
   created_at: string;
+  /** Missing until 0011_care_recipient_photo.sql has been applied. */
+  photo_path?: string | null;
 };
 
 // Postgres `numeric` comes back from supabase-js as a string, not a number,
@@ -322,6 +337,13 @@ export type Database = {
           },
         ];
       };
+      push_subscriptions: {
+        Row: PushSubscriptionRow;
+        // Written only through the functions below.
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
     };
     Views: Record<string, never>;
     Functions: {
@@ -337,6 +359,27 @@ export type Database = {
         Args: { target_care_recipient_id: string; new_interval_minutes: number };
         Returns: CareRecipientRow;
       };
+      set_household_time_zone: {
+        Args: { target_household_id: string; new_time_zone: string };
+        Returns: HouseholdRow;
+      };
+      save_push_subscription: {
+        Args: {
+          new_endpoint: string;
+          new_p256dh: string;
+          new_auth_key: string;
+          new_show_details: boolean;
+        };
+        Returns: undefined;
+      };
+      delete_push_subscription: {
+        Args: { target_endpoint: string };
+        Returns: undefined;
+      };
+      request_test_reminder: {
+        Args: { target_endpoint: string };
+        Returns: undefined;
+      };
       accept_household_invite: {
         Args: { target_invite_id: string };
         Returns: HouseholdMemberRow;
@@ -348,6 +391,10 @@ export type Database = {
       set_my_photo: {
         Args: { target_household_id: string; new_photo_path: string | null };
         Returns: undefined;
+      };
+      set_care_recipient_photo: {
+        Args: { target_care_recipient_id: string; new_photo_path: string | null };
+        Returns: CareRecipientRow;
       };
       rename_care_recipient: {
         Args: { target_care_recipient_id: string; new_name: string };

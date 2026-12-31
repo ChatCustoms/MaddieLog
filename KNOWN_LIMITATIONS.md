@@ -144,10 +144,18 @@ permission prompt) for tighter precision — deferred for now since the
 ## Web App (PWA)
 
 **What the limitation is:**
-- **No reminders.** `expo-notifications` supports Android and iOS only, so the
-  web app never schedules feed, medication, or appointment reminders, even when
-  installed. Settings says so in the web app. Someone who needs reminders needs
-  the iPhone or Android app.
+- **Reminders are a nudge, not an alarm.** They pass through the browser maker's
+  push service, so they can be late or missed when a device is offline, silenced
+  or low on power. On a computer, most browsers must be running. A feed or
+  medication reminder that couldn't be sent within an hour is dropped.
+- **Reminders are per browser, and separate from the iPhone and Android apps.** A
+  phone with both gets each one twice.
+- **Medication reminders use one time zone per household**
+  (`households.time_zone`), but screens and logged doses still use the device's.
+  A dose logged on a device in another time zone doesn't cancel the reminder.
+- **Signing in again may be needed to stop them.** Signing out stops reminders on
+  that browser. If a session ends any other way they continue, without names
+  unless those were turned on, until someone signs in there or blocks them.
 - **No widgets.** Browsers have no equivalent.
 - **No offline use.** The service worker (`public/sw.js`) only shows a "You're
   offline" page. It stores no app code or care data, so nothing private is left
@@ -164,12 +172,12 @@ permission prompt) for tighter precision — deferred for now since the
 
 **Why it is acceptable for MVP:**
 The web app is for viewing and logging care from a link without installing a
-native build. The reminder gap is stated in the app rather than hidden.
+native build. Settings says what reminders can't promise.
 
 **Future path:**
-Web reminders would need Web Push: a push subscription per browser and a server
-job to send them. That is the same server-side step described under
-"Notification Synchronization".
+The server already works out what is due for the web app's reminders. It could
+send to the iPhone and Android apps too, which would also solve "Notification
+Synchronization" above.
 
 ---
 
@@ -277,9 +285,9 @@ records fail to load. Pushing to `main` releases the web app.
   day. This is correct for the common case (caregivers colocated with the
   care recipient) but means a caregiver traveling in a different timezone
   from the child will see dose times shifted to their own local clock.
-- Missed-dose detection and medication-reminder notifications both require
-  the app to be opened or resumed on some device — there is no server-side
-  cron. This is the same architecture and the same caveat as feed-overdue
+- In the iPhone and Android apps, missed-dose detection and medication
+  reminders both require the app to be opened or resumed on some device. Only
+  the web app's reminders come from the server. This is the same architecture and the same caveat as feed-overdue
   detection (see "Notification Synchronization" above), extended to
   medications.
 - **"Not recorded" is not "missed".** Nothing in the database says a dose was

@@ -149,8 +149,42 @@ hour, and only to members of your Supabase organization. Set up custom SMTP
 - **Android (Chrome):** menu → Install app / Add to Home screen
 - **Desktop (Chrome, Edge):** install icon in the address bar
 
-The web app has no reminders, no widgets, and no offline logging. See
-"Web App (PWA)" in `KNOWN_LIMITATIONS.md`.
+The web app has no widgets and no offline logging, and its reminders need the
+setup below. See "Web App (PWA)" in `KNOWN_LIMITATIONS.md`.
+
+### Web reminders
+
+Feed, medication and appointment reminders, sent to each browser where someone
+turns them on in **Settings → Reminders**. On iPhone and iPad that only works in
+the app opened from the Home Screen (iOS 16.4 or later).
+
+Once a minute, a schedule in the database calls the `send-reminders` function.
+It asks the database what is due (`claim_due_reminders`), encrypts each reminder
+and hands it to the browser's push service. `public/sw.js` shows it.
+
+To set it up, once per Supabase project:
+
+1. Run `supabase/migrations/0012_web_reminders.sql` in the SQL Editor.
+2. Make the keys. This prints three parts and saves nothing:
+   ```bash
+   node --env-file=.env.local scripts/create-reminder-keys.mjs https://<your-address>
+   ```
+3. In Supabase, **Edge Functions → Secrets**: paste part 2.
+4. **Edge Functions → Deploy a new function → Via Editor**: name it
+   `send-reminders`, replace the code with
+   `supabase/functions/send-reminders/index.ts`, and deploy. Then turn off the
+   function's JWT verification in its settings. It checks its own secret instead.
+5. **SQL Editor**: run part 3, which starts the schedule.
+6. Add part 1 to the host's environment and to `.env.local`, then deploy the site
+   again, because it is read when the site is built.
+7. Turn on reminders in Settings and use **Send a Test Reminder**.
+
+If a test doesn't arrive, look at the function's logs in Supabase first. A 401
+means the secrets in steps 3 and 5 differ, or JWT verification is still on. No
+calls at all means the schedule isn't running (`select * from
+cron.job_run_details order by start_time desc limit 5`).
+
+To pause reminders for everyone: `select cron.unschedule('send-reminders');`.
 
 ### Where the web-specific code lives
 
@@ -180,6 +214,7 @@ src/
 
 supabase/
   migrations/       # Versioned SQL migration files (committed to Git)
+  functions/        # Server code that runs on Supabase (web reminders)
   seed/             # Optional dev seed data
 ```
 
@@ -199,9 +234,10 @@ supabase/
 - `src/hooks/use-layout.ts` decides navigation (bottom bar, rail or sidebar) and
   how many columns fit, from the available width. Lay out groups of cards with
   `CardColumns`, and screens that are only a form with `FormScreen`.
-- Profile photos (`src/features/profilePhotos/`) are private: files sit in the
-  `profile-photos` Storage bucket and are shown through links that expire after an
-  hour. Never make that bucket public or log those links.
+- Photos (`src/features/profilePhotos/`) are private: files sit in the
+  `profile-photos` (caregivers) and `care-recipient-photos` Storage buckets, shown
+  through links that expire after an hour. Never make those buckets public or log
+  those links.
 - A dashed outline always means "nothing on record"; a solid status pill means
   someone is needed now.
 
@@ -230,7 +266,7 @@ supabase/
 ## Key Decisions
 
 - **`EXPO_PUBLIC_*` env vars** are inlined at build time. Safe for public Supabase keys. Never use service-role keys in the app.
-- **Local scheduled notifications** only (no push infrastructure in MVP). See `KNOWN_LIMITATIONS.md`.
+- **Local scheduled notifications** in the iPhone and Android apps. The web app can't schedule its own, so the server sends them (see "Web reminders").
 - **Stable `Tabs` from `expo-router`** — not the experimental `NativeTabs` from the SDK 57 template.
 - **`supabase/migrations/`** — all schema changes go here as numbered SQL files, committed to Git.
 - **$0/month infrastructure** — Supabase free tier, local builds, no paid services.

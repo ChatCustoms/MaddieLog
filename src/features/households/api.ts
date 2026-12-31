@@ -88,3 +88,14 @@ export async function setMyDisplayName(
   });
   return { error };
 }
+
+/** An IANA name, such as "America/New_York". Only web reminders use it. */
+export async function setHouseholdTimeZone(
+  householdId: string,
+  timeZone: string
+): Promise<{ data: Household | null; error: PostgrestError | null }> {
+  const { data, error } = await supabase
+    .rpc('set_household_time_zone', { target_household_id: householdId, new_time_zone: timeZone })
+    .single();
+  return { data: data ?? null, error };
+}

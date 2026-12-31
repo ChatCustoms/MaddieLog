@@ -1,0 +1,4 @@
+# Called by the database's schedule, which has no user to sign in as. The
+# function checks its own secret instead.
+[functions.send-reminders]
+verify_jwt = false

@@ -9,7 +9,12 @@ import {
   updateFeedIntervalMinutes,
 } from '@/features/careRecipients/api';
 import { useSession } from '@/features/auth/session-provider';
-import { removePhoto, savePhoto } from '@/features/profilePhotos/api';
+import {
+  caregiverPhoto,
+  careRecipientPhoto,
+  removePhoto,
+  savePhoto,
+} from '@/features/profilePhotos/api';
 
 import {
   acceptHouseholdInviteRpc,
@@ -20,6 +25,7 @@ import {
   fetchPendingInviteForEmail,
   Household,
   HouseholdCaregiver,
+  setHouseholdTimeZone,
   setMyDisplayName,
 } from './api';
 
@@ -40,11 +46,15 @@ type HouseholdContextValue = {
   createCareRecipient: (name: string, dateOfBirth: string | null) => Promise<MutationResult>;
   updateFeedInterval: (minutes: number) => Promise<MutationResult>;
   renameCareRecipient: (name: string) => Promise<MutationResult>;
+  /** Which time zone web reminders read medication times in. */
+  saveTimeZone: (timeZone: string) => Promise<MutationResult>;
   /** The signed-in caregiver's own name. Blank clears it. */
   saveMyName: (name: string) => Promise<MutationResult>;
   /** The signed-in caregiver's own photo, already made small. */
   saveMyPhoto: (bytes: ArrayBuffer) => Promise<MutationResult>;
   removeMyPhoto: () => Promise<MutationResult>;
+  saveCareRecipientPhoto: (bytes: ArrayBuffer) => Promise<MutationResult>;
+  removeCareRecipientPhoto: () => Promise<MutationResult>;
   caregivers: HouseholdCaregiver[];
   isLoadingCaregivers: boolean;
   refreshCaregivers: () => Promise<void>;
@@ -247,6 +257,12 @@ export function HouseholdProvider({ children }: { children: React.ReactNode }) {
         if (data) setCareRecipient(data);
         return { error };
       },
+      saveTimeZone: async (timeZone) => {
+        if (!household) return { error: new Error('No household to update') };
+        const { data, error } = await setHouseholdTimeZone(household.id, timeZone);
+        if (data) setHousehold(data);
+        return { error };
+      },
       saveMyName: async (name) => {
         if (!household) return { error: new Error('No household to save a name in') };
         const { error } = await setMyDisplayName(household.id, name);
@@ -256,16 +272,30 @@ export function HouseholdProvider({ children }: { children: React.ReactNode }) {
       },
       saveMyPhoto: async (bytes) => {
         if (!household || !userId) return { error: new Error('No household to save a photo in') };
-        const { path, error } = await savePhoto(household.id, userId, bytes);
+        const { path, error } = await savePhoto(caregiverPhoto(household.id, userId), bytes);
         if (error) return { error };
         updateMe({ photo_path: path });
         return { error: null };
       },
       removeMyPhoto: async () => {
         if (!household || !userId) return { error: new Error('No household to remove from') };
-        const { error } = await removePhoto(household.id, userId);
+        const { error } = await removePhoto(caregiverPhoto(household.id, userId));
         if (error) return { error };
         updateMe({ photo_path: null });
+        return { error: null };
+      },
+      saveCareRecipientPhoto: async (bytes) => {
+        if (!careRecipient) return { error: new Error('No care recipient to save a photo for') };
+        const { path, error } = await savePhoto(careRecipientPhoto(careRecipient.id), bytes);
+        if (error) return { error };
+        setCareRecipient((current) => current && { ...current, photo_path: path });
+        return { error: null };
+      },
+      removeCareRecipientPhoto: async () => {
+        if (!careRecipient) return { error: new Error('No care recipient to remove from') };
+        const { error } = await removePhoto(careRecipientPhoto(careRecipient.id));
+        if (error) return { error };
+        setCareRecipient((current) => current && { ...current, photo_path: null });
         return { error: null };
       },
       caregivers,
