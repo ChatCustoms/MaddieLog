@@ -8,9 +8,9 @@ import { useSession } from '@/features/auth/session-provider';
 import { CaregiverAvatar } from '@/features/profilePhotos/private-avatar';
 
 import { HouseholdCaregiver } from './api';
+import { caregiverName } from './caregiver-name';
 import { useHousehold } from './household-provider';
 import { listNames } from './list-names';
-import { caregiverName } from './use-caregiver-name';
 
 export function CaregiverRow({ caregiver }: { caregiver: HouseholdCaregiver }) {
   const { session } = useSession();
@@ -67,7 +67,8 @@ export function CaregiverRow({ caregiver }: { caregiver: HouseholdCaregiver }) {
         <>
           <ThemedText type="small" accessibilityLiveRegion="polite">
             Remove {name}? They&apos;ll stop seeing {cared}&apos;s records and getting reminders
-            about them. Everything they logged stays, and you can invite them again.
+            about them. Everything they logged stays, with their name on it, and you can invite them
+            again.
           </ThemedText>
           {errorMessage ? (
             <ThemedText type="small" themeColor="statusCritical" accessibilityLiveRegion="polite">

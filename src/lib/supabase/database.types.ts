@@ -424,6 +424,10 @@ export type Database = {
         Args: { target_household_id: string };
         Returns: HouseholdCaregiverRow[];
       };
+      list_former_caregivers: {
+        Args: { target_household_id: string };
+        Returns: { user_id: string; name: string }[];
+      };
     };
     Enums: Record<string, never>;
   };

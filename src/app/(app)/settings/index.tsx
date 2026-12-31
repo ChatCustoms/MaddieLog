@@ -31,7 +31,7 @@ import { PeopleCard } from '@/features/households/people-card';
 import { perPerson } from '@/features/households/per-person';
 import { NameForm } from '@/features/households/name-form';
 import { SentInvitations } from '@/features/households/sent-invitations';
-import { caregiverName } from '@/features/households/use-caregiver-name';
+import { caregiverName } from '@/features/households/caregiver-name';
 import { PHOTO_FORM_AVATAR_SIZE, PhotoForm } from '@/features/profilePhotos/photo-form';
 import { CaregiverAvatar, CareRecipientAvatar } from '@/features/profilePhotos/private-avatar';
 import { RemindersCard } from '@/features/reminders/reminders-card';

@@ -10,6 +10,10 @@ export type HouseholdMember = Database['public']['Tables']['household_members'][
 export type HouseholdCaregiver =
   Database['public']['Functions']['list_household_caregivers']['Returns'][number];
 
+/** Someone who left or was removed, to credit what they logged. */
+export type FormerCaregiver =
+  Database['public']['Functions']['list_former_caregivers']['Returns'][number];
+
 /** To a household the caller isn't in, with only what they need to decide. */
 export type Invitation = Database['public']['Functions']['list_my_invites']['Returns'][number];
 
@@ -150,6 +154,14 @@ export async function removeCaregiverRpc(
 
 export async function fetchHouseholdCaregivers(householdId: string): Promise<HouseholdCaregiver[]> {
   const { data, error } = await supabase.rpc('list_household_caregivers', {
+    target_household_id: householdId,
+  });
+  if (error) throw error;
+  return data ?? [];
+}
+
+export async function fetchFormerCaregivers(householdId: string): Promise<FormerCaregiver[]> {
+  const { data, error } = await supabase.rpc('list_former_caregivers', {
     target_household_id: householdId,
   });
   if (error) throw error;

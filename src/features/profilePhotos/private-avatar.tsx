@@ -1,7 +1,7 @@
 import { Avatar, AvatarProps } from '@/components/avatar';
 import { CareRecipient } from '@/features/careRecipients/api';
 import { HouseholdCaregiver } from '@/features/households/api';
-import { caregiverName } from '@/features/households/use-caregiver-name';
+import { caregiverName } from '@/features/households/caregiver-name';
 
 import { photoKey, PhotoBucket } from './api';
 import { usePhotoUrls } from './photo-urls-provider';
