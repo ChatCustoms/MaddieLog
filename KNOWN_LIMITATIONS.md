@@ -184,9 +184,12 @@ Synchronization" above.
 ## Stale Records and Caregiver Names
 
 - A feed more than 24 hours past due is shown as "No recent feeds recorded"
-  instead of an overdue alert (`FEED_STALE_OVERDUE_MINUTES`). This only affects
-  the Today screen: the schedule is unchanged, and the Home Screen widgets still
-  say "Feed overdue".
+  instead of an overdue alert (`FEED_STALE_OVERDUE_MINUTES`). The schedule
+  itself is unchanged.
+- Widgets only know what the app told them when it was last open. A day after a
+  feed was due they say "No recent feeds. Open to check.", and from midnight
+  "Open to check medications", because another caregiver may have logged
+  something since.
 - Caregivers add their own name in Settings (`household_members.display_name`,
   from `0009_names.sql`). Until they do, records are credited with the part of
   their email before the @, or "another caregiver" when the person is not in the

@@ -61,7 +61,8 @@ private val FEED_STATUS_LABEL = mapOf(
   "upcoming" to "Next feed upcoming",
   "due_soon" to "Feed due soon",
   "due" to "Feed due now",
-  "overdue" to "Feed overdue"
+  "overdue" to "Feed overdue",
+  "stale" to "No recent feeds. Open to check."
 )
 
 private val MEDICATION_STATUS_LABEL = mapOf(
@@ -69,6 +70,12 @@ private val MEDICATION_STATUS_LABEL = mapOf(
   "due" to "Dose due now",
   "missed" to "Dose not recorded"
 )
+
+private fun medicationLabel(entry: WidgetMedicationEntry?): String = when {
+  entry == null -> "No medications due"
+  entry.status == "stale" -> "Open to check medications"
+  else -> "${MEDICATION_STATUS_LABEL[entry.status] ?: entry.status}: ${entry.medicationName}"
+}
 
 private fun feedColor(status: String?, theme: WidgetTheme): Color = when (status) {
   "due_soon" -> Color(theme.statusWarning)
@@ -190,8 +197,7 @@ private fun FullWidgetContent(
     )
     Spacer(modifier = GlanceModifier.height(4.dp))
     Text(
-      activeMedication?.let { "${MEDICATION_STATUS_LABEL[it.status] ?: it.status}: ${it.medicationName}" }
-        ?: "No medications due",
+      medicationLabel(activeMedication),
       style = TextStyle(color = ColorProvider(medicationColor(activeMedication?.status, theme)), fontSize = 14.sp)
     )
 

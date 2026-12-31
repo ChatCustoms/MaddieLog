@@ -1,16 +1,26 @@
-import { FEED_DUE_SOON_MINUTES, FEED_OVERDUE_GRACE_MINUTES } from '@/constants/feeding';
+import {
+  FEED_DUE_SOON_MINUTES,
+  FEED_OVERDUE_GRACE_MINUTES,
+  FEED_STALE_OVERDUE_MINUTES,
+} from '@/constants/feeding';
 import { ThemeTokens } from '@/constants/theme';
-import { getFeedStatus } from '@/features/feeds/logic';
+import { getFeedStatus, isFeedRecordStale } from '@/features/feeds/logic';
 import { Medication, MedicationEvent } from '@/features/medications/api';
 import { computeTodaysDoseSlots, MISSED_GRACE_PERIOD_MINUTES } from '@/features/medications/logic';
+import { startOfDay } from '@/lib/dates/format';
 import { FeedStatus } from '@/types';
 
 export const WIDGET_PAYLOAD_VERSION = 1;
 
-export type WidgetFeedEntry = { status: FeedStatus; validFrom: string };
+// 'stale' means the widget can no longer say anything useful until the app is
+// opened. A widget only knows what the app last told it, so another caregiver
+// may well have logged something since: it asks people to check, rather than
+// raising an alarm or saying that all is well.
+export type WidgetFeedEntry = { status: FeedStatus | 'stale'; validFrom: string };
 export type WidgetMedicationEntry = {
-  status: 'upcoming' | 'due' | 'missed';
+  status: 'upcoming' | 'due' | 'missed' | 'stale';
   validFrom: string;
+  /** Empty when stale. */
   medicationName: string;
 };
 
@@ -50,7 +60,7 @@ export type WidgetPayload = {
   theme: WidgetThemeColors;
 };
 
-// The four canonical transition timestamps derived from nextFeedAt alone —
+// The canonical transition timestamps derived from nextFeedAt alone —
 // mirrors getFeedStatus's exact threshold logic so the widget never
 // duplicates this math in Swift. Including the current-status entry (valid
 // from `now`) alongside already-past thresholds is deliberate, not
@@ -61,13 +71,17 @@ export function computeFeedWidgetEntries(nextFeedAt: Date | null, now: Date): Wi
 
   const dueSoonAt = new Date(nextFeedAt.getTime() - FEED_DUE_SOON_MINUTES * 60_000);
   const overdueAt = new Date(nextFeedAt.getTime() + FEED_OVERDUE_GRACE_MINUTES * 60_000);
-  const currentStatus = getFeedStatus(nextFeedAt, now);
+  const staleAt = new Date(nextFeedAt.getTime() + FEED_STALE_OVERDUE_MINUTES * 60_000);
+  const currentStatus = isFeedRecordStale(nextFeedAt, now)
+    ? 'stale'
+    : (getFeedStatus(nextFeedAt, now) as FeedStatus);
 
   const entries: WidgetFeedEntry[] = [
-    { status: currentStatus as FeedStatus, validFrom: now.toISOString() },
+    { status: currentStatus, validFrom: now.toISOString() },
     { status: 'due_soon', validFrom: dueSoonAt.toISOString() },
     { status: 'due', validFrom: nextFeedAt.toISOString() },
     { status: 'overdue', validFrom: overdueAt.toISOString() },
+    { status: 'stale', validFrom: staleAt.toISOString() },
   ];
 
   return entries.sort((a, b) => a.validFrom.localeCompare(b.validFrom));
@@ -78,18 +92,31 @@ export function computeFeedWidgetEntries(nextFeedAt: Date | null, now: Date): Wi
 // transition entries — a widget built from only the soonest slot would go
 // stale the moment that slot resolves if a second medication's dose comes
 // due later the same day with no new Supabase event to trigger a resync.
+//
+// The doses are today's, so at midnight they stop applying. Without the last
+// entry, a widget would go on saying "No medications due" the next day.
 export function computeMedicationWidgetEntries(
   scheduledMedications: Medication[],
   medicationEvents: MedicationEvent[],
   now: Date
 ): WidgetMedicationEntry[] {
+  if (scheduledMedications.length === 0) return [];
+
+  const nextMidnight = startOfDay(now);
+  nextMidnight.setDate(nextMidnight.getDate() + 1);
+  const staleEntry: WidgetMedicationEntry = {
+    status: 'stale',
+    validFrom: nextMidnight.toISOString(),
+    medicationName: '',
+  };
+
   const unresolvedSlots = scheduledMedications.flatMap((medication) =>
     computeTodaysDoseSlots<MedicationEvent>(medication, medicationEvents, now)
       .filter((slot) => slot.status !== 'given' && slot.status !== 'skipped')
       .map((slot) => ({ medication, slot }))
   );
 
-  if (unresolvedSlots.length === 0) return [];
+  if (unresolvedSlots.length === 0) return [staleEntry];
 
   const soonest = unresolvedSlots.reduce((a, b) =>
     a.slot.scheduledFor.getTime() <= b.slot.scheduledFor.getTime() ? a : b
@@ -118,7 +145,11 @@ export function computeMedicationWidgetEntries(
     ]
   );
 
-  return [currentEntry, ...transitionEntries].sort((a, b) =>
+  // A dose late in the evening turns "missed" after midnight, which would
+  // replace the stale entry again.
+  const todaysEntries = transitionEntries.filter((entry) => entry.validFrom < staleEntry.validFrom);
+
+  return [currentEntry, ...todaysEntries, staleEntry].sort((a, b) =>
     a.validFrom.localeCompare(b.validFrom)
   );
 }

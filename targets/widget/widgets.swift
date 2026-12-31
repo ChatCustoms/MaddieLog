@@ -153,7 +153,9 @@ struct Provider: TimelineProvider {
   }
 
   func getSnapshot(in context: Context, completion: @escaping (CareEntry) -> Void) {
-    completion(buildEntries().first ?? placeholderEntry())
+    // Entries start in the past, so the first one is out of date.
+    let now = Date()
+    completion(buildEntries().last { $0.date <= now } ?? placeholderEntry())
   }
 
   func getTimeline(in context: Context, completion: @escaping (Timeline<CareEntry>) -> Void) {
@@ -168,6 +170,7 @@ private let feedStatusLabel: [String: String] = [
   "due_soon": "Feed due soon",
   "due": "Feed due now",
   "overdue": "Feed overdue",
+  "stale": "No recent feeds. Open to check.",
 ]
 
 private let medicationStatusLabel: [String: String] = [
@@ -197,6 +200,7 @@ struct WidgetEntryView: View {
     guard let status = entry.medicationStatus, let name = entry.medicationName else {
       return "No medications due"
     }
+    if status == "stale" { return "Open to check medications" }
     let label = medicationStatusLabel[status] ?? status
     return "\(label): \(name)"
   }
