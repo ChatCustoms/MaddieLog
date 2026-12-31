@@ -1,18 +1,52 @@
 import { useState } from 'react';
+import { View } from 'react-native';
 
 import { CareCard } from '@/components/care-card';
 import { FormScreen } from '@/components/form-screen';
 import { PrimaryButton } from '@/components/primary-button';
 import { ScreenHeader } from '@/components/screen-header';
+import { TextButton } from '@/components/text-button';
 import { TextField } from '@/components/text-field';
 import { ThemedText } from '@/components/themed-text';
+import { useSession } from '@/features/auth/session-provider';
 import { useHousehold } from '@/features/households/household-provider';
 
 const DATE_OF_BIRTH_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
+// Browsers and phones stay signed in, so someone can arrive here with an account
+// they didn't mean to use. This says which one it is and gives a way out.
+function CurrentAccount() {
+  const { session, signOut } = useSession();
+  const [isSigningOut, setIsSigningOut] = useState(false);
+
+  const handleSignOut = async () => {
+    setIsSigningOut(true);
+    await signOut();
+    // Only reached with this screen still showing if signing out failed.
+    setIsSigningOut(false);
+  };
+
+  return (
+    <View>
+      <ThemedText type="small" themeColor="textSecondary">
+        Signed in as {session?.user?.email}. Not the account you use? Sign out to switch.
+      </ThemedText>
+      <TextButton
+        title={isSigningOut ? 'Signing out…' : 'Sign Out'}
+        onPress={handleSignOut}
+        disabled={isSigningOut}
+      />
+    </View>
+  );
+}
+
 export default function OnboardingScreen() {
-  const { createHousehold, createCareRecipient } = useHousehold();
-  const [step, setStep] = useState<'household' | 'recipient'>('household');
+  const { household, createHousehold, createCareRecipient } = useHousehold();
+  // Someone who left after the first step already has a household. Asking again
+  // would give them a second one.
+  const [step, setStep] = useState<'household' | 'recipient'>(
+    household ? 'recipient' : 'household'
+  );
 
   const [householdName, setHouseholdName] = useState('');
   const [yourName, setYourName] = useState('');
@@ -83,6 +117,7 @@ export default function OnboardingScreen() {
             isLoading={isSubmitting}
           />
         </CareCard>
+        <CurrentAccount />
       </FormScreen>
     );
   }
@@ -120,6 +155,7 @@ export default function OnboardingScreen() {
           isLoading={isSubmitting}
         />
       </CareCard>
+      <CurrentAccount />
     </FormScreen>
   );
 }
