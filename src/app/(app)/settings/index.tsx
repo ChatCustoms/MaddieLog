@@ -23,12 +23,14 @@ import {
   FeedPreset,
   fetchFeedPresets,
 } from '@/features/feeds/api';
+import { CaregiverRow } from '@/features/households/caregiver-row';
 import { useHousehold } from '@/features/households/household-provider';
 import { InvitationsCard } from '@/features/households/invitations-card';
 import { LeaveHousehold } from '@/features/households/leave-household';
 import { PeopleCard } from '@/features/households/people-card';
 import { perPerson } from '@/features/households/per-person';
 import { NameForm } from '@/features/households/name-form';
+import { SentInvitations } from '@/features/households/sent-invitations';
 import { caregiverName } from '@/features/households/use-caregiver-name';
 import { PHOTO_FORM_AVATAR_SIZE, PhotoForm } from '@/features/profilePhotos/photo-form';
 import { CaregiverAvatar, CareRecipientAvatar } from '@/features/profilePhotos/private-avatar';
@@ -63,6 +65,7 @@ function SettingsScreen() {
   const [isInviting, setIsInviting] = useState(false);
   const [inviteError, setInviteError] = useState<string | null>(null);
   const [inviteSuccess, setInviteSuccess] = useState(false);
+  const [invitesSent, setInvitesSent] = useState(0);
 
   const [intervalInput, setIntervalInput] = useState(
     careRecipient ? String(careRecipient.feed_interval_minutes) : ''
@@ -108,6 +111,7 @@ function SettingsScreen() {
     }
     setInviteEmail('');
     setInviteSuccess(true);
+    setInvitesSent((count) => count + 1);
   };
 
   const handleSaveInterval = async () => {
@@ -230,19 +234,18 @@ function SettingsScreen() {
                 {household ? (
                   <CareCard icon="group" title="Caregivers">
                     {caregivers.map((caregiver) => (
-                      <View key={caregiver.user_id} style={styles.caregiverRow}>
-                        <CaregiverAvatar caregiver={caregiver} size={44} />
-                        <View style={styles.caregiverText}>
-                          <ThemedText type="default" style={styles.caregiverName}>
-                            {caregiverName(caregiver)}
-                            {caregiver.user_id === session?.user?.id ? ' (you)' : ''}
-                          </ThemedText>
-                          <ThemedText type="small" themeColor="textSecondary">
-                            {caregiver.email} · {caregiver.role}
-                          </ThemedText>
-                        </View>
-                      </View>
+                      <CaregiverRow key={caregiver.user_id} caregiver={caregiver} />
                     ))}
+                    <SentInvitations
+                      householdId={household.id}
+                      version={invitesSent}
+                      onCancelled={() => {
+                        setInviteSuccess(false);
+                        // They may have joined just before.
+                        refreshCaregivers();
+                        setInvitesSent((count) => count + 1);
+                      }}
+                    />
 
                     {me && me.photo_path !== undefined ? (
                       <PhotoForm
@@ -394,18 +397,6 @@ const styles = StyleSheet.create({
   },
   safeArea: {
     flex: 1,
-  },
-  caregiverRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  caregiverText: {
-    flex: 1,
-    minWidth: 0,
-  },
-  caregiverName: {
-    fontWeight: 600,
   },
   presetRow: {
     flexDirection: 'row',

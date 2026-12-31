@@ -18,6 +18,7 @@ import {
   removePhoto,
   savePhoto,
 } from '@/features/profilePhotos/api';
+import { supabase } from '@/lib/supabase/client';
 
 import {
   acceptHouseholdInviteRpc,
@@ -33,6 +34,7 @@ import {
   HouseholdWithPeople,
   Invitation,
   leaveHouseholdRpc,
+  removeCaregiverRpc,
   setHouseholdTimeZone,
   setMyDisplayName,
 } from './api';
@@ -95,6 +97,8 @@ type HouseholdContextValue = {
   isLoadingCaregivers: boolean;
   refreshCaregivers: () => Promise<void>;
   inviteCaregiver: (email: string) => Promise<MutationResult>;
+  /** Only the household's owner can. */
+  removeCaregiver: (userId: string) => Promise<MutationResult>;
 };
 
 const NO_CAREGIVERS: HouseholdCaregiver[] = [];
@@ -123,6 +127,10 @@ function toCalmJoinMessage(error: { message: string } | null): string {
   }
   console.warn('Failed to accept an invitation', error?.message);
   return "You haven't joined. Please check your connection and try again.";
+}
+
+function hasSomeone(households: HouseholdWithPeople[]): boolean {
+  return households.some((household) => household.care_recipients.length > 0);
 }
 
 function keepUnchanged(
@@ -291,16 +299,26 @@ export function HouseholdProvider({ children }: { children: React.ReactNode }) {
   // Names, people and the feed interval can be changed on another device. Kept
   // as the same object when nothing changed, because screens reload when it
   // changes.
+  const hasPeople = people.length > 0;
   useEffect(() => {
     if (!householdId || !userId) return;
     const subscription = AppState.addEventListener('change', (nextState) => {
       if (nextState !== 'active') return;
       fetchHouseholds(userId)
-        .then((fetched) => {
-          // Nobody at all is more likely a session that is still being renewed.
-          if (fetched.some((other) => other.care_recipients.length > 0)) {
+        .then(async (fetched) => {
+          if (hasSomeone(fetched)) {
             setHouseholds((current) => keepUnchanged(current, fetched));
+            return;
           }
+          // Either their last household is gone, because they were removed or
+          // left on another device, or the session was still being renewed. Only
+          // believed once the server knows who is asking and says it again.
+          if (!hasPeople) return;
+          const { data } = await supabase.auth.getUser();
+          if (data.user?.id !== userId || hasSomeone(await fetchHouseholds(userId))) return;
+          clearReminders();
+          setLoadedUserId(undefined);
+          setLoadAttempt((attempt) => attempt + 1);
         })
         .catch((error) => console.warn('Failed to refresh household', error));
       // Separately: it is refused after leaving this household on another device.
@@ -309,7 +327,7 @@ export function HouseholdProvider({ children }: { children: React.ReactNode }) {
         .catch((error) => console.warn('Failed to refresh caregivers', error));
     });
     return () => subscription.remove();
-  }, [householdId, userId]);
+  }, [householdId, userId, hasPeople]);
 
   const value = useMemo<HouseholdContextValue>(() => {
     // Shows a saved change straight away, without loading the list again.
@@ -531,9 +549,24 @@ export function HouseholdProvider({ children }: { children: React.ReactNode }) {
       refreshCaregivers: async () => {
         if (!household) return;
         setIsLoadingCaregivers(true);
-        const fetched = await fetchHouseholdCaregivers(household.id);
-        setLoadedCaregivers({ householdId: household.id, list: fetched });
+        try {
+          const fetched = await fetchHouseholdCaregivers(household.id);
+          setLoadedCaregivers({ householdId: household.id, list: fetched });
+        } catch (error) {
+          console.warn('Failed to load caregivers', error);
+        }
         setIsLoadingCaregivers(false);
+      },
+      removeCaregiver: async (caregiverId) => {
+        if (!household) return { error: new Error('No household to remove a caregiver from') };
+        const { error } = await removeCaregiverRpc(household.id, caregiverId);
+        if (error) return { error };
+        setLoadedCaregivers((current) =>
+          current && current.householdId === household.id
+            ? { ...current, list: current.list.filter((other) => other.user_id !== caregiverId) }
+            : current
+        );
+        return { error: null };
       },
       inviteCaregiver: async (email) => {
         if (!household) return { error: new Error('No household to invite a caregiver to') };

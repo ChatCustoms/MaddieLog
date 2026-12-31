@@ -6,11 +6,7 @@ import { TextButton } from '@/components/text-button';
 import { ThemedText } from '@/components/themed-text';
 
 import { useHousehold } from './household-provider';
-
-function listNames(names: string[]): string {
-  if (names.length < 2) return names.join('');
-  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
-}
+import { listNames } from './list-names';
 
 export function LeaveHousehold() {
   const { household, people, caregivers, leaveHousehold } = useHousehold();
